@@ -1,0 +1,48 @@
+# dependencies
+node_modules/
+frontend/node_modules/
+
+# Expo
+.expo/
+.metro-cache/
+dist/
+web-build/
+expo-env.d.ts
+frontend/.expo/
+
+# Native
+.kotlin/
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# Metro
+.metro-health-check*
+
+# debug
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# macOS
+.DS_Store
+*.pem
+
+# Environment variables (IMPORTANT: keep real keys out of GitHub)
+.env
+.env.local
+.env*.local
+frontend/.env
+backend/.env
+
+# typescript
+*.tsbuildinfo
+app-example
+
+# Python / backend
+backend/venv/
+backend/__pycache__/
+backend/*.pyc

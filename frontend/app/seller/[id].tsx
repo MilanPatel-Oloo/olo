@@ -1,0 +1,166 @@
+// Public seller profile — shows profile, listings, reviews, "Rate seller" CTA.
+
+import React, { useCallback, useEffect, useState } from "react";
+import { FlatList, Image, ScrollView, StyleSheet, TouchableOpacity, View } from "react-native";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import { listingsApi, profilesApi, reviewsApi } from "@/src/lib/api";
+import { useAuth } from "@/src/lib/authContext";
+import type { Listing, Profile, Review } from "@/src/lib/types";
+import { AppText } from "@/src/components/AppText";
+import { Button, ChipRow, Header, ScreenContainer } from "@/src/components/ui";
+import { ListingCard } from "@/src/components/ListingCard";
+import { VerifiedStamp } from "@/src/components/VerifiedStamp";
+import { colors, fonts, radius, space } from "@/src/theme/tokens";
+
+export default function SellerProfile() {
+  const router = useRouter();
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { user } = useAuth();
+  const [seller, setSeller] = useState<Profile | null>(null);
+  const [listings, setListings] = useState<Listing[]>([]);
+  const [reviews, setReviews] = useState<Review[]>([]);
+  const [tab, setTab] = useState<"listings" | "reviews">("listings");
+  const [alreadyReviewed, setAlreadyReviewed] = useState(false);
+
+  const load = useCallback(async () => {
+    if (!id) return;
+    const [s, l, r] = await Promise.all([
+      profilesApi.get(id),
+      listingsApi.list({ sellerId: id, status: "active" }),
+      reviewsApi.listForSeller(id),
+    ]);
+    setSeller(s); setListings(l); setReviews(r);
+    if (user) setAlreadyReviewed(await reviewsApi.hasReviewed(user.id, id));
+  }, [id, user]);
+
+  useFocusEffect(useCallback(() => { load(); }, [load]));
+
+  if (!seller) return null;
+
+  const isSelf = user?.id === seller.id;
+
+  return (
+    <ScreenContainer>
+      <Header title="Seller profile" />
+      <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
+        <View style={styles.hero}>
+          {seller.photoUrl ? (
+            <Image source={{ uri: seller.photoUrl }} style={styles.avatar} />
+          ) : (
+            <View style={[styles.avatar, { backgroundColor: colors.secondary, alignItems: "center", justifyContent: "center" }]}>
+              <AppText style={{ fontFamily: fonts.display, fontSize: 40, color: colors.primaryDark }}>
+                {seller.name.slice(0, 1)}
+              </AppText>
+            </View>
+          )}
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 12 }}>
+            <AppText variant="display">{seller.name}</AppText>
+            {seller.isVerified && <VerifiedStamp compact />}
+          </View>
+          <AppText variant="body" color={colors.muted} style={{ marginTop: 4 }}>
+            {seller.city} · Joined {new Date(seller.createdAt).toLocaleDateString(undefined, { month: "short", year: "numeric" })}
+          </AppText>
+          <View style={styles.statsRow}>
+            <Stat label="Rating" value={`★ ${seller.rating.toFixed(1)}`} />
+            <Stat label="Reviews" value={`${seller.ratingCount}`} />
+            <Stat label="Active ads" value={`${listings.length}`} />
+          </View>
+          {!isSelf && user && (
+            <View style={{ flexDirection: "row", gap: 10, marginTop: 16 }}>
+              <Button
+                title={alreadyReviewed ? "Update rating" : "Rate seller"}
+                icon="star"
+                variant="secondary"
+                onPress={() => router.push(`/rate/${seller.id}`)}
+                testID="rate-seller-btn"
+              />
+              <Button
+                title="Report"
+                icon="flag"
+                variant="ghost"
+                onPress={() => router.push({ pathname: "/report", params: { targetType: "user", targetId: seller.id } })}
+                testID="report-seller-btn"
+              />
+            </View>
+          )}
+        </View>
+
+        <View style={styles.tabs}>
+          {(["listings", "reviews"] as const).map((t) => (
+            <TouchableOpacity
+              key={t}
+              testID={`seller-tab-${t}`}
+              onPress={() => setTab(t)}
+              style={styles.tab}
+            >
+              <AppText variant="bodyMed" color={tab === t ? colors.ink : colors.muted}>
+                {t === "listings" ? `Listings (${listings.length})` : `Reviews (${reviews.length})`}
+              </AppText>
+              <View style={[styles.tabBar, { backgroundColor: tab === t ? colors.secondary : "transparent" }]} />
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        {tab === "listings" ? (
+          <View style={styles.grid}>
+            {listings.length === 0 && (
+              <AppText variant="caption" style={{ textAlign: "center", padding: 24 }}>No active listings.</AppText>
+            )}
+            {listings.map((l) => (
+              <View key={l.id} style={{ width: "48%" }}>
+                <ListingCard listing={l} />
+              </View>
+            ))}
+          </View>
+        ) : (
+          <View style={{ padding: 16, gap: 10 }}>
+            {reviews.length === 0 && (
+              <AppText variant="caption" style={{ textAlign: "center", padding: 24 }}>No reviews yet.</AppText>
+            )}
+            {reviews.map((r) => (
+              <View key={r.id} style={styles.review}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <Ionicons key={n} name={n <= r.rating ? "star" : "star-outline"} size={14} color={colors.secondary} />
+                  ))}
+                  <AppText variant="caption" style={{ marginLeft: 6, fontFamily: fonts.mono }}>
+                    {new Date(r.createdAt).toLocaleDateString()}
+                  </AppText>
+                </View>
+                <AppText variant="body" style={{ marginTop: 8 }}>{r.comment}</AppText>
+              </View>
+            ))}
+          </View>
+        )}
+      </ScrollView>
+    </ScreenContainer>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={{ alignItems: "center", flex: 1 }}>
+      <AppText style={{ fontFamily: fonts.display, fontSize: 22 }}>{value}</AppText>
+      <AppText variant="caption">{label}</AppText>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  hero: { padding: 20, alignItems: "center", borderBottomWidth: 1, borderBottomColor: colors.border },
+  avatar: { width: 96, height: 96, borderRadius: 48 },
+  statsRow: {
+    marginTop: 20, flexDirection: "row", padding: 12, gap: 10,
+    backgroundColor: colors.surface, borderRadius: radius.md,
+    borderWidth: 1, borderColor: colors.border, alignSelf: "stretch",
+  },
+  tabs: { flexDirection: "row", paddingHorizontal: 20, borderBottomWidth: 1, borderBottomColor: colors.border },
+  tab: { flex: 1, alignItems: "center", paddingVertical: 12, gap: 6 },
+  tabBar: { height: 3, width: 32, borderRadius: 2 },
+  grid: { padding: 16, flexDirection: "row", flexWrap: "wrap", gap: 12 },
+  review: {
+    padding: space.md, backgroundColor: colors.surface,
+    borderRadius: radius.md, borderWidth: 1, borderColor: colors.border,
+  },
+});
