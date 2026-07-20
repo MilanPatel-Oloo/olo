@@ -61,11 +61,11 @@
     "Onboarding": "Carousel of 3 slides illustrating buying/selling/trust. Archivo Black headings. Primary button 'Get Started'.",
     "Login_OTP": "Paper (#FCFAF5) background. Clean form fields. OTP inputs use JetBrains Mono for precision.",
     "Home_Feed": "Sticky header with location & search bar. Horizontal scroll for category shortcuts. Main feed: 2-column product grid with the signature rotated price-tag chips on each item.",
-    "Category_Grid": "All 10 categories displayed in a clean, evenly spaced grid with icons.",
+    "Category_Grid": "All 7 categories (Embroidery Machine, Hot Fix Machine, Stitching Machine, Other Machine, Property, Operator/Labour, Services) displayed in a clean, evenly spaced grid with icons.",
     "Search_Results": "Includes a horizontal scrollable row of filter chips just below the header. Empty states must be designed.",
     "Filters_Bottom_Sheet": "Draggable sheet containing price range sliders, location radius, and category toggles.",
-    "Listing_Detail": "Immersive image carousel. The signature rotated price-tag chip overlaps the bottom-left of the image. Verified stamp prominently next to seller name. Sticky bottom CTA bar ('Chat', 'Make Offer').",
-    "Post_Ad_Wizard": "Multi-step flow (Category -> Photos -> Details -> Price -> Location -> Review). Form elements use Surface (#FFFFFF) and Border (#E1D8C2).",
+    "Listing_Detail": "Immersive image carousel. The signature rotated price-tag chip overlaps the bottom-left of the image. Verified stamp prominently next to seller name. Sticky bottom CTA bar ('Chat', 'Make Offer'). For machine categories (Embroidery, Hot Fix, Stitching, Other Machine), render the category-specific spec fields (e.g., Head, Area, Needle, Motor, Mfg Year) as a labeled spec table below the description.",
+    "Post_Ad_Wizard": "Multi-step flow (Category -> Photos -> Details -> Price -> Location -> Review). Form elements use Surface (#FFFFFF) and Border (#E1D8C2). The Details step MUST dynamically render each selected category's filterFields (e.g., Embroidery Machine's 13 spec fields) as additional form inputs, not just the generic title/description/price fields.",
     "My_Listings_Tabs": "Tabs (Active, Sold, Expired, Draft). Active tab indicator uses Mustard (#E4A227). Shows ad performance stats (views).",
     "Chat_Inbox": "List of recent chats. Unread badges in Danger (#C1443B). Timestamps in JetBrains Mono.",
     "Chat_Thread": "Real-time messaging UI. Bubbles for sender/receiver. Header contains a mini-preview of the listing being discussed.",
@@ -78,53 +78,35 @@
   },
   "media": {
     "image_urls": {
-      "Vehicles": [
-        "https://images.pexels.com/photos/12700837/pexels-photo-12700837.jpeg",
-        "https://images.pexels.com/photos/35627348/pexels-photo-35627348.jpeg",
-        "https://images.pexels.com/photos/10213156/pexels-photo-10213156.jpeg",
-        "https://images.pexels.com/photos/7569605/pexels-photo-7569605.jpeg"
+      "Embroidery_Machine": [
+        "https://images.pexels.com/photos/6069112/pexels-photo-6069112.jpeg",
+        "https://images.pexels.com/photos/4622434/pexels-photo-4622434.jpeg",
+        "https://images.pexels.com/photos/6069552/pexels-photo-6069552.jpeg",
+        "https://images.pexels.com/photos/4620844/pexels-photo-4620844.jpeg"
+      ],
+      "Hot_Fix_Machine": [
+        "https://images.pexels.com/photos/4622436/pexels-photo-4622436.jpeg",
+        "https://images.pexels.com/photos/4622437/pexels-photo-4622437.jpeg"
+      ],
+      "Stitching_Machine": [
+        "https://images.pexels.com/photos/6069115/pexels-photo-6069115.jpeg",
+        "https://images.pexels.com/photos/3738088/pexels-photo-3738088.jpeg"
+      ],
+      "Other_Machine": [
+        "https://images.pexels.com/photos/236709/pexels-photo-236709.jpeg",
+        "https://images.pexels.com/photos/162568/textile-industry-machine-yarn-162568.jpeg"
       ],
       "Property": [
         "https://images.pexels.com/photos/18153132/pexels-photo-18153132.jpeg",
         "https://images.pexels.com/photos/9170385/pexels-photo-9170385.jpeg"
       ],
-      "Electronics": [
-        "https://images.pexels.com/photos/7821755/pexels-photo-7821755.jpeg",
-        "https://images.pexels.com/photos/267535/pexels-photo-267535.jpeg",
-        "https://images.pexels.com/photos/6893890/pexels-photo-6893890.jpeg",
-        "https://images.pexels.com/photos/27396194/pexels-photo-27396194.jpeg"
-      ],
-      "Furniture_Home": [
-        "https://images.pexels.com/photos/4846087/pexels-photo-4846087.jpeg",
-        "https://images.pexels.com/photos/6758245/pexels-photo-6758245.jpeg"
-      ],
-      "Fashion": [
-        "https://images.pexels.com/photos/31181230/pexels-photo-31181230.jpeg",
-        "https://images.pexels.com/photos/10958906/pexels-photo-10958906.jpeg",
-        "https://images.pexels.com/photos/8079829/pexels-photo-8079829.jpeg",
-        "https://images.pexels.com/photos/1027130/pexels-photo-1027130.jpeg"
-      ],
-      "Pets": [
-        "https://images.pexels.com/photos/14084426/pexels-photo-14084426.jpeg",
-        "https://images.pexels.com/photos/30810890/pexels-photo-30810890.jpeg"
-      ],
-      "Books_Sports_Hobbies": [
-        "https://images.unsplash.com/photo-1491841573634-28140fc7ced7",
-        "https://images.pexels.com/photos/28649539/pexels-photo-28649539.jpeg",
-        "https://images.pexels.com/photos/11865671/pexels-photo-11865671.jpeg",
-        "https://images.pexels.com/photos/9057791/pexels-photo-9057791.jpeg"
-      ],
-      "Jobs": [
-        "https://images.pexels.com/photos/22711217/pexels-photo-22711217.jpeg",
-        "https://images.pexels.com/photos/12902992/pexels-photo-12902992.jpeg"
+      "Operator_Labour": [
+        "https://images.pexels.com/photos/8961127/pexels-photo-8961127.jpeg",
+        "https://images.pexels.com/photos/8942991/pexels-photo-8942991.jpeg"
       ],
       "Services": [
-        "https://images.pexels.com/photos/7859953/pexels-photo-7859953.jpeg",
-        "https://images.pexels.com/photos/33388390/pexels-photo-33388390.jpeg"
-      ],
-      "Other": [
-        "https://images.pexels.com/photos/30094119/pexels-photo-30094119.jpeg",
-        "https://images.pexels.com/photos/15074402/pexels-photo-15074402.jpeg"
+        "https://images.pexels.com/photos/6169056/pexels-photo-6169056.jpeg",
+        "https://images.pexels.com/photos/2199293/pexels-photo-2199293.jpeg"
       ],
       "Profiles": [
         "https://images.pexels.com/photos/10500054/pexels-photo-10500054.jpeg",
@@ -142,7 +124,9 @@
     "Do NOT implement Dark Mode; this is Light Mode only for MVP.",
     "Implement the signature slightly rotated price-tag chip carefully. Use RN transform properties and absolute positioning for the 'hole'.",
     "Implement the signature dashed verified stamp using borderRadius and borderStyle properties.",
-    "Add empty states and skeleton loaders where data feeds are present."
+    "Add empty states and skeleton loaders where data feeds are present.",
+    "The category list is fixed to exactly 7 categories: Embroidery Machine, Hot Fix Machine, Stitching Machine, Other Machine, Property, Operator/Labour, Services. Do not reintroduce generic classifieds categories like Vehicles, Electronics, Fashion, Pets, or Jobs.",
+    "Each category's filterFields (defined in seedData.ts / the categories table) must be rendered dynamically in both the Post Ad Wizard's Details step and the Listing Detail spec table -- do not hardcode a fixed set of fields shared across all categories."
   ],
   "UNIVERSAL GUIDELINES FOR MAIN AGENT": [
     "Create depth through layered design elements utilizing React Native zIndex and elevation.",

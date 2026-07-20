@@ -13,13 +13,13 @@ const { width } = Dimensions.get("window");
 const SLIDES = [
   {
     title: "Discover nearby",
-    body: "Browse thousands of listings across 10 categories — cars, phones, homes, and more, right in your city.",
-    image: "https://images.pexels.com/photos/12902992/pexels-photo-12902992.jpeg",
+    body: "Browse listings for embroidery, hot fix and stitching machines, property, operators, and services — right in your city.",
+    image: "https://images.pexels.com/photos/6069112/pexels-photo-6069112.jpeg",
   },
   {
     title: "Sell in minutes",
     body: "Snap a few photos, tap your category, set your price — your ad goes live instantly.",
-    image: "https://images.pexels.com/photos/7859953/pexels-photo-7859953.jpeg",
+    image: "https://images.pexels.com/photos/6169056/pexels-photo-6169056.jpeg",
   },
   {
     title: "Chat safely",

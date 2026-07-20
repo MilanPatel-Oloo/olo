@@ -34,21 +34,31 @@ export default function PostNew() {
   const [price, setPrice] = useState("");
   const [city, setCity] = useState(user?.city ?? "");
   const [publishing, setPublishing] = useState(false);
+  const [customFields, setCustomFields] = useState<Record<string, string>>({});
 
   useEffect(() => { categoriesApi.list().then(setCats); }, []);
 
+  // Reset custom fields whenever the selected category changes, so stale
+  // values from a previously-selected category (e.g. Embroidery Machine's
+  // "Head") don't leak into a differently-shaped category (e.g. Property).
+  useEffect(() => { setCustomFields({}); }, [catId]);
+
   const currentCat = cats.find((c) => c.id === catId);
+
+  const setCustomField = (key: string, value: string) => {
+    setCustomFields((f) => ({ ...f, [key]: value }));
+  };
 
   const canNext = useCallback(() => {
     switch (step) {
-      case 0: return !!catId && !!subId;
+      case 0: return !!catId && (currentCat ? (currentCat.subcategories.length === 0 || !!subId) : false);
       case 1: return Platform.OS === "web" ? true : photos.length >= 1;
       case 2: return title.trim().length >= 4 && description.trim().length >= 10;
       case 3: return !!price && !isNaN(Number(price));
       case 4: return !!city.trim();
       default: return true;
     }
-  }, [step, catId, subId, photos, title, description, price, city]);
+  }, [step, catId, subId, photos, title, description, price, city, currentCat]);
 
   const pickPhoto = async () => {
     if (photos.length >= 8) { show("Max 8 photos", "error"); return; }
@@ -74,7 +84,7 @@ export default function PostNew() {
         title: title.trim(), description: description.trim(),
         price: Number(price), currency: "USD", condition,
         photos, city: city.trim(),
-        status: "active", customFields: {},
+        status: "active", customFields,
         isFeatured: false,
       } as any;
       const created = await listingsApi.create(l as any);
@@ -122,7 +132,7 @@ export default function PostNew() {
                   </TouchableOpacity>
                 ))}
               </View>
-              {currentCat && (
+              {currentCat && currentCat.subcategories.length > 0 && (
                 <>
                   <AppText variant="title" style={{ marginTop: 20 }}>Subcategory</AppText>
                   <ChipRow
@@ -189,7 +199,7 @@ export default function PostNew() {
             <View>
               <AppText variant="title">Details</AppText>
               <Label text="Title" />
-              <TextInput testID="post-title" value={title} onChangeText={setTitle} placeholder="e.g. 2018 Toyota Corolla" placeholderTextColor={colors.muted} style={styles.textInput} />
+              <TextInput testID="post-title" value={title} onChangeText={setTitle} placeholder="e.g. Multi-Head Embroidery Machine" placeholderTextColor={colors.muted} style={styles.textInput} />
               <Label text="Description" />
               <TextInput
                 testID="post-description"
@@ -207,6 +217,33 @@ export default function PostNew() {
                 paddingHorizontal={0}
                 testIDPrefix="cond"
               />
+
+              {/* Category-specific spec fields (e.g. Embroidery Machine's
+                  Head, Area, Needle, etc.) — rendered dynamically from
+                  currentCat.filterFields so each category shows only its
+                  own relevant fields. */}
+              {currentCat && currentCat.filterFields.length > 0 && (
+                <View style={{ marginTop: 24 }}>
+                  <AppText variant="title">{currentCat.name} details</AppText>
+                  <AppText variant="caption" color={colors.muted} style={{ marginTop: 4, marginBottom: 4 }}>
+                    These extra details help buyers compare listings in this category.
+                  </AppText>
+                  {currentCat.filterFields.map((field) => (
+                    <View key={field.key}>
+                      <Label text={field.label} />
+                      <TextInput
+                        testID={`post-custom-${field.key}`}
+                        value={customFields[field.key] ?? ""}
+                        onChangeText={(v) => setCustomField(field.key, v)}
+                        placeholder={field.label}
+                        placeholderTextColor={colors.muted}
+                        keyboardType={field.type === "number" ? "number-pad" : "default"}
+                        style={styles.textInput}
+                      />
+                    </View>
+                  ))}
+                </View>
+              )}
             </View>
           )}
 
@@ -260,6 +297,18 @@ export default function PostNew() {
                 <SummaryLine label="City" value={city} />
                 <SummaryLine label="Photos" value={`${photos.length}`} />
               </View>
+
+              {currentCat && currentCat.filterFields.length > 0 && (
+                <View style={[styles.summaryRow, { marginTop: 12 }]}>
+                  {currentCat.filterFields.map((field) => (
+                    <SummaryLine
+                      key={field.key}
+                      label={field.label}
+                      value={customFields[field.key]?.trim() ? customFields[field.key] : "—"}
+                    />
+                  ))}
+                </View>
+              )}
             </View>
           )}
         </ScrollView>

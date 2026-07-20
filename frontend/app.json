@@ -79,8 +79,8 @@
       }
     },
     "runtimeVersion": {
-      "policy": "appVersion"
-    },
+     "policy": "sdkVersion"
+   },
     "updates": {
       "url": "https://u.expo.dev/a3e26514-f275-4b06-ad85-e692798379f1"
     }
