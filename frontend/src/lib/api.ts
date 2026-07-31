@@ -6,7 +6,7 @@
 import { isMockMode } from "./env";
 import { mockDb, uid } from "./mockDb";
 import type {
-  Category, Chat, Listing, Message, Notification, Profile, Report,
+  Category, Chat, Listing, Message, Notification, Profile, PromoBanner, Report,
   SavedListing, Verification,
 } from "./types";
 import { storage } from "@/src/utils/storage";
@@ -62,7 +62,7 @@ export const auth = {
         name: pending.name || "Oloo+ User",
         phone: pending.phone || "",
         email: pending.email,
-        city: pending.city || "Lagos",
+        city: pending.city || "",
         photoUrl: undefined,
         isVerified: false,
         verificationStatus: "none",
@@ -371,6 +371,42 @@ export const verificationsApi = {
     return mockDb.select("verifications")
       .filter((v) => v.userId === userId)
       .sort((a, b) => (a.submittedAt < b.submittedAt ? 1 : -1))[0] ?? null;
+  },
+};
+
+// ---------- BANNERS (home screen ad slider) ----------
+export const bannersApi = {
+  // Active banners only, in display order — used by the Home screen carousel.
+  async list(): Promise<PromoBanner[]> {
+    await mockDb.ready();
+    return mockDb.select("banners")
+      .filter((b) => b.isActive)
+      .sort((a, b) => a.order - b.order);
+  },
+  // All banners regardless of active state — used by the admin management screen.
+  async listAll(): Promise<PromoBanner[]> {
+    await mockDb.ready();
+    return mockDb.select("banners").sort((a, b) => a.order - b.order);
+  },
+  async create(input: Omit<PromoBanner, "id" | "createdAt">): Promise<PromoBanner> {
+    await mockDb.ready();
+    const b: PromoBanner = { ...input, id: uid("banner"), createdAt: new Date().toISOString() };
+    await mockDb.insert("banners", b);
+    return b;
+  },
+  async update(id: string, patch: Partial<PromoBanner>) {
+    await mockDb.ready();
+    return mockDb.update("banners", (r) => r.id === id, patch);
+  },
+  async toggleActive(id: string) {
+    await mockDb.ready();
+    const b = mockDb.select("banners").find((x) => x.id === id);
+    if (!b) return null;
+    return mockDb.update("banners", (r) => r.id === id, { isActive: !b.isActive } as any);
+  },
+  async remove(id: string) {
+    await mockDb.ready();
+    return mockDb.delete("banners", (r) => r.id === id);
   },
 };
 

@@ -18,7 +18,7 @@ function formatPrice(n: number) {
   return `${n}`;
 }
 
-export function PriceTag({ price, currency = "$", variant = "mustard", size = "md", style }: Props) {
+export function PriceTag({ price, currency = "₹", variant = "mustard", size = "md", style }: Props) {
   const bg = variant === "mustard" ? colors.secondary : colors.primary;
   const fg = variant === "mustard" ? colors.primaryDark : colors.background;
   const paddingV = size === "sm" ? 4 : size === "lg" ? 10 : 6;

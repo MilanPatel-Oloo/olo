@@ -114,7 +114,7 @@ export default function ListingDetail() {
               ))}
             </View>
           )}
-          <PriceTag price={listing.price} currency="$" size="lg" style={styles.priceTagFloating} />
+          <PriceTag price={listing.price} size="lg" style={styles.priceTagFloating} />
         </View>
 
         {/* Title + meta */}

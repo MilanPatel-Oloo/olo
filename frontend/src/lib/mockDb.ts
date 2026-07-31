@@ -3,10 +3,10 @@
 // per-table change events (used by chat realtime).
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { CATEGORIES, SEED_LISTINGS, SEED_SELLERS, SEED_ADMIN, SEED_REVIEWS } from "./seedData";
+import { CATEGORIES, SEED_LISTINGS, SEED_SELLERS, SEED_ADMIN, SEED_REVIEWS, SEED_BANNERS } from "./seedData";
 import type {
-  Admin, BlockedUser, Boost, Category, Chat, Listing, Message, Notification, Profile, Report, Review,
-  SavedListing, Verification,
+  Admin, BlockedUser, Boost, Category, Chat, Listing, Message, Notification, Profile, PromoBanner,
+  Report, Review, SavedListing, Verification,
 } from "./types";
 
 type Tables = {
@@ -23,14 +23,19 @@ type Tables = {
   admins: Admin[];
   reviews: Review[];
   boosts: Boost[];
+  banners: PromoBanner[];
 };
 
-const STORAGE_KEY = "@olooplus.mockdb.v2";
+// Bumped v6 -> v7: added the "banners" table for the admin-managed home
+// screen ad slider. New tables also need this bump — otherwise devices on
+// v6 would hydrate from old storage with no "banners" key at all, and
+// db.banners would stay undefined instead of an empty array.
+const STORAGE_KEY = "@olooplus.mockdb.v7";
 
 let db: Tables = {
   profiles: [], categories: [], listings: [], chats: [], messages: [],
   reports: [], verifications: [], notifications: [], saved: [], blocked: [],
-  admins: [], reviews: [], boosts: [],
+  admins: [], reviews: [], boosts: [], banners: [],
 };
 
 const listeners = new Map<keyof Tables, Set<(table: keyof Tables, row: any, evt: "insert" | "update" | "delete") => void>>();
@@ -71,10 +76,11 @@ export function initMockDb(): Promise<void> {
   initPromise = (async () => {
     const hydrated = await hydrate();
     if (!hydrated) {
-      // First run: seed catalog + sellers + demo listings.
+      // First run: seed catalog + sellers + demo listings + demo banners.
       db.categories = CATEGORIES;
       db.profiles = SEED_SELLERS;
       db.listings = SEED_LISTINGS;
+      db.banners = SEED_BANNERS;
       await persist();
     } else {
       // Always keep categories fresh (schema-like).
@@ -85,6 +91,12 @@ export function initMockDb(): Promise<void> {
       });
       SEED_LISTINGS.forEach((l) => {
         if (!db.listings.find((x) => x.id === l.id)) db.listings.push(l);
+      });
+      // banners table may not exist yet on devices upgrading from an older
+      // shape even within v7 — guard just in case, then merge seed banners.
+      if (!db.banners) db.banners = [];
+      SEED_BANNERS.forEach((b) => {
+        if (!db.banners.find((x) => x.id === b.id)) db.banners.push(b);
       });
       await persist();
     }
@@ -148,7 +160,7 @@ export const mockDb = {
     db = {
       profiles: [], categories: [], listings: [], chats: [], messages: [],
       reports: [], verifications: [], notifications: [], saved: [], blocked: [],
-      admins: [], reviews: [], boosts: [],
+      admins: [], reviews: [], boosts: [], banners: [],
     };
     initPromise = null;
     await AsyncStorage.removeItem(STORAGE_KEY);

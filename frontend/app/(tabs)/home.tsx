@@ -1,4 +1,4 @@
-// Home feed — hero header + search + category shortcuts + featured + main 2-col grid.
+// Home feed — hero header + search + promo banner carousel + category shortcuts + featured + main 2-col grid.
 
 import React, { useCallback, useEffect, useState } from "react";
 import {
@@ -7,11 +7,12 @@ import {
 import { useFocusEffect, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { categoriesApi, listingsApi, notificationsApi, savedApi } from "@/src/lib/api";
+import { bannersApi, categoriesApi, listingsApi, notificationsApi, savedApi } from "@/src/lib/api";
 import { useAuth } from "@/src/lib/authContext";
-import type { Category, Listing } from "@/src/lib/types";
+import type { Category, Listing, PromoBanner } from "@/src/lib/types";
 import { AppText } from "@/src/components/AppText";
 import { ListingCard } from "@/src/components/ListingCard";
+import { PromoCarousel } from "@/src/components/PromoCarousel";
 import { colors, fonts, radius, shadow, space } from "@/src/theme/tokens";
 
 const GAP = 12;
@@ -23,20 +24,23 @@ export default function Home() {
   const [cats, setCats] = useState<Category[]>([]);
   const [listings, setListings] = useState<Listing[]>([]);
   const [featured, setFeatured] = useState<Listing[]>([]);
+  const [banners, setBanners] = useState<PromoBanner[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [saved, setSaved] = useState<Set<string>>(new Set());
   const [unread, setUnread] = useState(0);
 
   const load = useCallback(async () => {
-    const [c, l, s] = await Promise.all([
+    const [c, l, s, b] = await Promise.all([
       categoriesApi.list(),
       listingsApi.list({ sort: "newest" }),
       user ? savedApi.list(user.id) : Promise.resolve([]),
+      bannersApi.list(),
     ]);
     setCats(c);
     setListings(l);
     setFeatured(l.filter((x) => x.isFeatured).slice(0, 6));
     setSaved(new Set(s.map((x) => x.listingId)));
+    setBanners(b);
     if (user) setUnread(await notificationsApi.unreadCount(user.id));
   }, [user]);
 
@@ -67,7 +71,7 @@ export default function Home() {
           <View style={styles.locationRow}>
             <Ionicons name="location" size={14} color={colors.secondary} />
             <AppText variant="caption" color={colors.background} style={{ opacity: 0.85 }}>Deliver to</AppText>
-            <AppText variant="bodyMed" color={colors.background}>{user?.city ?? "Lagos"}</AppText>
+            <AppText variant="bodyMed" color={colors.background}>{user?.city ?? "Set your city"}</AppText>
             <Ionicons name="chevron-down" size={14} color={colors.background} />
           </View>
           <View style={{ flexDirection: "row", gap: 8 }}>
@@ -104,7 +108,7 @@ export default function Home() {
           style={styles.searchBar}
         >
           <Ionicons name="search" size={18} color={colors.muted} />
-          <AppText variant="body" color={colors.muted}>Search cars, homes, phones…</AppText>
+          <AppText variant="body" color={colors.muted}>Search machines, property, services…</AppText>
         </TouchableOpacity>
       </View>
 
@@ -117,6 +121,11 @@ export default function Home() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
         ListHeaderComponent={
           <View>
+            {/* Promo banner carousel — sits right below the sticky header/search
+                bar, above Categories, so it's the first thing seen on every
+                app open without pushing real listings further down. */}
+            <PromoCarousel banners={banners} />
+
             {/* Categories */}
             <View style={styles.sectionRow}>
               <AppText variant="title">Categories</AppText>

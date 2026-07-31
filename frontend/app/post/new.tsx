@@ -9,7 +9,7 @@ import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { categoriesApi, listingsApi } from "@/src/lib/api";
 import { useAuth } from "@/src/lib/authContext";
-import type { Category, Listing } from "@/src/lib/types";
+import type { Category, FilterField, Listing } from "@/src/lib/types";
 import { AppText } from "@/src/components/AppText";
 import { Button, ChipRow, Header, ScreenContainer } from "@/src/components/ui";
 import { PriceTag } from "@/src/components/PriceTag";
@@ -17,6 +17,11 @@ import { useToast } from "@/src/components/Toast";
 import { colors, fonts, radius, space } from "@/src/theme/tokens";
 
 const STEPS = ["Category", "Photos", "Details", "Price", "Location", "Review"] as const;
+const CUSTOM_CHIP_ID = "__custom__";
+// Fields that need a "Width x Height" two-box custom input instead of a
+// single free-text box. Keyed by filterField.key. Currently only Beam Size,
+// but any future field with the same shape can just be added here.
+const WIDTH_HEIGHT_CUSTOM_FIELDS = new Set(["beamSize"]);
 
 export default function PostNew() {
   const router = useRouter();
@@ -35,18 +40,49 @@ export default function PostNew() {
   const [city, setCity] = useState(user?.city ?? "");
   const [publishing, setPublishing] = useState(false);
   const [customFields, setCustomFields] = useState<Record<string, string>>({});
+  // Tracks which dropdown fields currently have "Custom" selected, so the
+  // free-text box stays visible even while its value is still empty (a plain
+  // value-based check couldn't distinguish "custom, not yet typed" from
+  // "no dropdown option chosen yet").
+  const [customMode, setCustomMode] = useState<Record<string, boolean>>({});
+  // Separate width/height text state for width-x-height custom fields (e.g.
+  // Beam Size), keyed by field key. Combined into "WIDTHxHEIGHT" and written
+  // into customFields on every keystroke.
+  const [customDims, setCustomDims] = useState<Record<string, { width: string; height: string }>>({});
 
   useEffect(() => { categoriesApi.list().then(setCats); }, []);
 
   // Reset custom fields whenever the selected category changes, so stale
   // values from a previously-selected category (e.g. Embroidery Machine's
   // "Head") don't leak into a differently-shaped category (e.g. Property).
-  useEffect(() => { setCustomFields({}); }, [catId]);
+  useEffect(() => { setCustomFields({}); setCustomMode({}); setCustomDims({}); }, [catId]);
 
   const currentCat = cats.find((c) => c.id === catId);
 
   const setCustomField = (key: string, value: string) => {
     setCustomFields((f) => ({ ...f, [key]: value }));
+  };
+
+  const selectDropdownOption = (field: FilterField, optionId: string) => {
+    if (optionId === CUSTOM_CHIP_ID) {
+      setCustomMode((m) => ({ ...m, [field.key]: true }));
+      if (WIDTH_HEIGHT_CUSTOM_FIELDS.has(field.key)) {
+        setCustomDims((d) => ({ ...d, [field.key]: { width: "", height: "" } }));
+      }
+      setCustomField(field.key, "");
+    } else {
+      setCustomMode((m) => ({ ...m, [field.key]: false }));
+      setCustomField(field.key, optionId);
+    }
+  };
+
+  const setCustomDimPart = (key: string, part: "width" | "height", value: string) => {
+    setCustomDims((d) => {
+      const current = d[key] ?? { width: "", height: "" };
+      const next = { ...current, [part]: value };
+      setCustomField(key, next.width && next.height ? `${next.width}x${next.height}` : (next.width || next.height));
+      return { ...d, [key]: next };
+    });
   };
 
   const canNext = useCallback(() => {
@@ -221,27 +257,92 @@ export default function PostNew() {
               {/* Category-specific spec fields (e.g. Embroidery Machine's
                   Head, Area, Needle, etc.) — rendered dynamically from
                   currentCat.filterFields so each category shows only its
-                  own relevant fields. */}
+                  own relevant fields. Dropdown fields render as chips (plus
+                  a "Custom" chip when allowCustom is set); text/number
+                  fields render as a plain input, same as before. Fields
+                  listed in WIDTH_HEIGHT_CUSTOM_FIELDS (e.g. Beam Size) get
+                  two side-by-side boxes instead of one when Custom is picked. */}
               {currentCat && currentCat.filterFields.length > 0 && (
                 <View style={{ marginTop: 24 }}>
                   <AppText variant="title">{currentCat.name} details</AppText>
                   <AppText variant="caption" color={colors.muted} style={{ marginTop: 4, marginBottom: 4 }}>
                     These extra details help buyers compare listings in this category.
                   </AppText>
-                  {currentCat.filterFields.map((field) => (
-                    <View key={field.key}>
-                      <Label text={field.label} />
-                      <TextInput
-                        testID={`post-custom-${field.key}`}
-                        value={customFields[field.key] ?? ""}
-                        onChangeText={(v) => setCustomField(field.key, v)}
-                        placeholder={field.label}
-                        placeholderTextColor={colors.muted}
-                        keyboardType={field.type === "number" ? "number-pad" : "default"}
-                        style={styles.textInput}
-                      />
-                    </View>
-                  ))}
+                  {currentCat.filterFields.map((field) => {
+                    if (field.type === "dropdown") {
+                      const inCustomMode = !!customMode[field.key];
+                      const isWidthHeight = WIDTH_HEIGHT_CUSTOM_FIELDS.has(field.key);
+                      const chipItems = [
+                        ...(field.options ?? []).map((o) => ({ id: o, label: o })),
+                        ...(field.allowCustom ? [{ id: CUSTOM_CHIP_ID, label: "Custom" }] : []),
+                      ];
+                      const selectedChip = inCustomMode
+                        ? CUSTOM_CHIP_ID
+                        : (field.options ?? []).includes(customFields[field.key] ?? "")
+                          ? customFields[field.key]
+                          : "";
+                      const dims = customDims[field.key] ?? { width: "", height: "" };
+                      return (
+                        <View key={field.key}>
+                          <Label text={field.label} />
+                          <ChipRow
+                            items={chipItems}
+                            selected={selectedChip}
+                            onSelect={(v) => selectDropdownOption(field, v)}
+                            paddingHorizontal={0}
+                            testIDPrefix={`post-custom-${field.key}`}
+                          />
+                          {inCustomMode && isWidthHeight && (
+                            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8 }}>
+                              <TextInput
+                                testID={`post-custom-${field.key}-width`}
+                                value={dims.width}
+                                onChangeText={(v) => setCustomDimPart(field.key, "width", v.replace(/[^0-9]/g, ""))}
+                                keyboardType="number-pad"
+                                placeholder="Width"
+                                placeholderTextColor={colors.muted}
+                                style={[styles.textInput, { flex: 1 }]}
+                              />
+                              <AppText variant="bodyMed" color={colors.muted}>x</AppText>
+                              <TextInput
+                                testID={`post-custom-${field.key}-height`}
+                                value={dims.height}
+                                onChangeText={(v) => setCustomDimPart(field.key, "height", v.replace(/[^0-9]/g, ""))}
+                                keyboardType="number-pad"
+                                placeholder="Height"
+                                placeholderTextColor={colors.muted}
+                                style={[styles.textInput, { flex: 1 }]}
+                              />
+                            </View>
+                          )}
+                          {inCustomMode && !isWidthHeight && (
+                            <TextInput
+                              testID={`post-custom-${field.key}-input`}
+                              value={customFields[field.key] ?? ""}
+                              onChangeText={(v) => setCustomField(field.key, v)}
+                              placeholder={`Enter custom ${field.label.toLowerCase()}`}
+                              placeholderTextColor={colors.muted}
+                              style={[styles.textInput, { marginTop: 8 }]}
+                            />
+                          )}
+                        </View>
+                      );
+                    }
+                    return (
+                      <View key={field.key}>
+                        <Label text={field.label} />
+                        <TextInput
+                          testID={`post-custom-${field.key}`}
+                          value={customFields[field.key] ?? ""}
+                          onChangeText={(v) => setCustomField(field.key, v)}
+                          placeholder={field.label}
+                          placeholderTextColor={colors.muted}
+                          keyboardType={field.type === "number" ? "number-pad" : "default"}
+                          style={styles.textInput}
+                        />
+                      </View>
+                    );
+                  })}
                 </View>
               )}
             </View>

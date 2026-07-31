@@ -2,6 +2,14 @@
 
 export type UUID = string;
 
+export type FilterField = {
+  key: string;
+  label: string;
+  type: "text" | "dropdown" | "number";
+  options?: string[];
+  allowCustom?: boolean;
+};
+
 export type Category = {
   id: string;
   slug: string;
@@ -10,7 +18,7 @@ export type Category = {
   color: string; // background tint
   order: number;
   subcategories: { id: string; name: string }[];
-  filterFields: { key: string; label: string; type: "text" | "dropdown" | "number" }[];
+  filterFields: FilterField[];
 };
 
 export type Profile = {
@@ -135,4 +143,19 @@ export type Boost = {
   startedAt: string;
   expiresAt: string;
   createdAt: string;
+};
+
+// Admin-managed home screen ad slider. Auto-rotates on the Home screen,
+// directly below the header/search bar and above Categories.
+export type PromoBanner = {
+  id: UUID;
+  imageUrl: string;
+  title?: string;
+  // Where tapping the banner should take the user.
+  linkType: "listing" | "category" | "external" | "none";
+  linkTarget?: string; // listingId, categoryId, or an external URL, depending on linkType
+  order: number;
+  isActive: boolean;
+  createdAt: string;
+  createdBy: UUID; // adminId
 };

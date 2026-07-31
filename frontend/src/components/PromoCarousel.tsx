@@ -1,0 +1,129 @@
+// Admin-managed promo banner carousel for the Home screen. Auto-rotates
+// every 5 seconds, shows dot indicators, and supports manual swipe.
+// Tapping a slide navigates based on its linkType (listing / category /
+// external URL) or does nothing if linkType is "none".
+
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Dimensions, FlatList, Image, Linking, StyleSheet, TouchableOpacity, View,
+} from "react-native";
+import { useRouter } from "expo-router";
+import type { PromoBanner } from "@/src/lib/types";
+import { AppText } from "./AppText";
+import { colors, radius } from "@/src/theme/tokens";
+
+const { width } = Dimensions.get("window");
+const SLIDE_WIDTH = width - 32; // matches the 16px horizontal screen padding used elsewhere
+const AUTO_ROTATE_MS = 5000;
+
+type Props = {
+  banners: PromoBanner[];
+};
+
+export function PromoCarousel({ banners }: Props) {
+  const router = useRouter();
+  const listRef = useRef<FlatList>(null);
+  const [index, setIndex] = useState(0);
+  const indexRef = useRef(0); // mirrors `index` so the interval closure always reads the latest value
+
+  useEffect(() => { indexRef.current = index; }, [index]);
+
+  useEffect(() => {
+    if (banners.length <= 1) return; // nothing to rotate with 0 or 1 slide
+    const timer = setInterval(() => {
+      const next = (indexRef.current + 1) % banners.length;
+      listRef.current?.scrollToIndex({ index: next, animated: true });
+      setIndex(next);
+    }, AUTO_ROTATE_MS);
+    return () => clearInterval(timer);
+  }, [banners.length]);
+
+  const onMomentumScrollEnd = useCallback((e: any) => {
+    const i = Math.round(e.nativeEvent.contentOffset.x / SLIDE_WIDTH);
+    setIndex(i);
+  }, []);
+
+  const handlePress = (banner: PromoBanner) => {
+    switch (banner.linkType) {
+      case "listing":
+        if (banner.linkTarget) router.push(`/listing/${banner.linkTarget}`);
+        break;
+      case "category":
+        if (banner.linkTarget) router.push(`/category/${banner.linkTarget}`);
+        break;
+      case "external":
+        if (banner.linkTarget) Linking.openURL(banner.linkTarget).catch(() => {});
+        break;
+      case "none":
+      default:
+        break;
+    }
+  };
+
+  if (banners.length === 0) return null;
+
+  return (
+    <View style={styles.wrap}>
+      <FlatList
+        ref={listRef}
+        data={banners}
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        keyExtractor={(b) => b.id}
+        onMomentumScrollEnd={onMomentumScrollEnd}
+        getItemLayout={(_, i) => ({ length: SLIDE_WIDTH, offset: SLIDE_WIDTH * i, index: i })}
+        renderItem={({ item }) => (
+          <TouchableOpacity
+            activeOpacity={item.linkType === "none" ? 1 : 0.9}
+            onPress={() => handlePress(item)}
+            style={{ width: SLIDE_WIDTH }}
+            testID={`promo-banner-${item.id}`}
+          >
+            <Image source={{ uri: item.imageUrl }} style={styles.image} />
+            {item.title && (
+              <View style={styles.titleOverlay}>
+                <AppText variant="bodyMed" color={colors.background} numberOfLines={1}>
+                  {item.title}
+                </AppText>
+              </View>
+            )}
+          </TouchableOpacity>
+        )}
+      />
+      {banners.length > 1 && (
+        <View style={styles.dots}>
+          {banners.map((b, i) => (
+            <View
+              key={b.id}
+              style={[
+                styles.dot,
+                { width: i === index ? 16 : 6, backgroundColor: i === index ? colors.secondary : colors.border },
+              ]}
+            />
+          ))}
+        </View>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { marginTop: 16, marginHorizontal: 16 },
+  image: {
+    width: "100%",
+    aspectRatio: 16 / 7,
+    borderRadius: radius.md,
+    backgroundColor: colors.primaryTint,
+  },
+  titleOverlay: {
+    position: "absolute", left: 0, right: 0, bottom: 0,
+    padding: 10,
+    backgroundColor: "rgba(14,25,48,0.55)", // colors.primaryDark at reduced opacity
+    borderBottomLeftRadius: radius.md, borderBottomRightRadius: radius.md,
+  },
+  dots: {
+    flexDirection: "row", justifyContent: "center", gap: 6, marginTop: 8,
+  },
+  dot: { height: 6, borderRadius: 3 },
+});
