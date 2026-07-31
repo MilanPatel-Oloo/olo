@@ -58,6 +58,19 @@ export default function SellerProfile() {
             <AppText variant="display">{seller.name}</AppText>
             {seller.isVerified && <VerifiedStamp compact />}
           </View>
+
+          {/* STEP 8 — flagged-trader warning badge. Visible but non-blocking:
+              the profile, listings, and chat/report actions all still work
+              normally, this is purely informational for the buyer. */}
+          {seller.isFlagged && (
+            <View style={styles.flagBadge} testID="seller-flagged-badge">
+              <Ionicons name="warning" size={14} color={colors.danger} />
+              <AppText variant="caption" color={colors.danger} style={{ fontWeight: "700" }}>
+                Multiple buyers have reported issues with this trader
+              </AppText>
+            </View>
+          )}
+
           <AppText variant="body" color={colors.muted} style={{ marginTop: 4 }}>
             {seller.city} · Joined {new Date(seller.createdAt).toLocaleDateString(undefined, { month: "short", year: "numeric" })}
           </AppText>
@@ -129,6 +142,30 @@ export default function SellerProfile() {
                   </AppText>
                 </View>
                 <AppText variant="body" style={{ marginTop: 8 }}>{r.comment}</AppText>
+
+                {/* STEP 8 — payment/behavior sub-ratings and GST number,
+                    shown only when a review actually includes them (older
+                    reviews without these fields just show the line above,
+                    unchanged). */}
+                {(r.paymentRating != null || r.behaviorRating != null || r.gstNumber) && (
+                  <View style={styles.subRatingRow}>
+                    {r.paymentRating != null && (
+                      <AppText variant="caption" color={colors.muted}>
+                        Payment: {r.paymentRating}/5
+                      </AppText>
+                    )}
+                    {r.behaviorRating != null && (
+                      <AppText variant="caption" color={colors.muted}>
+                        Behavior: {r.behaviorRating}/5
+                      </AppText>
+                    )}
+                    {r.gstNumber && (
+                      <AppText variant="caption" color={colors.muted}>
+                        GST: {r.gstNumber}
+                      </AppText>
+                    )}
+                  </View>
+                )}
               </View>
             ))}
           </View>
@@ -150,6 +187,11 @@ function Stat({ label, value }: { label: string; value: string }) {
 const styles = StyleSheet.create({
   hero: { padding: 20, alignItems: "center", borderBottomWidth: 1, borderBottomColor: colors.border },
   avatar: { width: 96, height: 96, borderRadius: 48 },
+  flagBadge: {
+    flexDirection: "row", alignItems: "center", gap: 6,
+    backgroundColor: colors.dangerTint, borderRadius: radius.pill,
+    paddingHorizontal: 12, paddingVertical: 6, marginTop: 10,
+  },
   statsRow: {
     marginTop: 20, flexDirection: "row", padding: 12, gap: 10,
     backgroundColor: colors.surface, borderRadius: radius.md,
@@ -162,5 +204,9 @@ const styles = StyleSheet.create({
   review: {
     padding: space.md, backgroundColor: colors.surface,
     borderRadius: radius.md, borderWidth: 1, borderColor: colors.border,
+  },
+  subRatingRow: {
+    flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: 8,
+    paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.border,
   },
 });

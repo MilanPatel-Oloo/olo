@@ -452,6 +452,7 @@ export const adminApi = {
       totalReports: reports.length,
       verifiedUsers: users.filter((u) => u.isVerified).length,
       bannedUsers: users.filter((u) => u.isBanned).length,
+      flaggedTraders: users.filter((u) => u.isFlagged).length,
     };
   },
   async listAllUsers(q?: string) {
@@ -466,6 +467,12 @@ export const adminApi = {
       );
     }
     return list;
+  },
+  // STEP 8 — admin view of flagged traders specifically, for the flagged-
+  // traders admin screen.
+  async listFlaggedUsers() {
+    await mockDb.ready();
+    return mockDb.select("profiles").filter((u) => u.isFlagged);
   },
   async setUserBanned(userId: string, isBanned: boolean) {
     await mockDb.ready();
@@ -512,6 +519,13 @@ export const adminApi = {
 };
 
 // ---------- REVIEWS ----------
+// Threshold for auto-flagging a trader: 3+ reviews rated 2 stars or lower
+// trigger a visible "warning badge" on their profile (see Profile.isFlagged).
+// This does NOT hide the trader or their listings — badge only, per client's
+// explicit choice.
+const AUTO_FLAG_MIN_BAD_REVIEWS = 3;
+const BAD_REVIEW_MAX_RATING = 2;
+
 export const reviewsApi = {
   async listForSeller(sellerId: string): Promise<Review[]> {
     await mockDb.ready();
@@ -523,13 +537,27 @@ export const reviewsApi = {
     await mockDb.ready();
     const r: Review = { ...input, id: uid("rv"), createdAt: new Date().toISOString() };
     await mockDb.insert("reviews", r);
+
     // Recompute seller rating.
     const all = mockDb.select("reviews").filter((x) => x.sellerId === input.sellerId);
     const sum = all.reduce((acc, x) => acc + x.rating, 0);
     const avg = all.length ? sum / all.length : 0;
+
+    // STEP 8 — auto-flag check. Runs on every new review so the badge
+    // appears as soon as the threshold is crossed, not just at signup/seed time.
+    const badReviewCount = all.filter((x) => x.rating <= BAD_REVIEW_MAX_RATING).length;
+    const shouldFlag = badReviewCount >= AUTO_FLAG_MIN_BAD_REVIEWS;
+
     await mockDb.update("profiles", (p) => p.id === input.sellerId, {
-      rating: Math.round(avg * 10) / 10, ratingCount: all.length,
+      rating: Math.round(avg * 10) / 10,
+      ratingCount: all.length,
+      // Once flagged, stays flagged even if a later good review brings the
+      // bad-review count back under threshold — an admin should be the one
+      // to clear it (via profilesApi.update), not a rating recovering on
+      // its own. Flag if this one-way behavior isn't what's wanted.
+      ...(shouldFlag ? { isFlagged: true } : {}),
     } as any);
+
     return r;
   },
   async hasReviewed(buyerId: string, sellerId: string, listingId?: string) {

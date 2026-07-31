@@ -1,4 +1,4 @@
-// Rate a seller — 1-5 stars + comment.
+// Rate a seller — overall stars + payment/behavior sub-ratings + GST + comment.
 
 import React, { useState } from "react";
 import { KeyboardAvoidingView, Platform, StyleSheet, TextInput, TouchableOpacity, View } from "react-native";
@@ -17,6 +17,13 @@ export default function Rate() {
   const { show } = useToast();
   const { sellerId } = useLocalSearchParams<{ sellerId: string }>();
   const [rating, setRating] = useState(5);
+  // STEP 8 — additional trader-review fields per client request. Both
+  // sub-ratings default to the overall rating (adjustable), since most
+  // reviewers won't bother changing them and this keeps the default
+  // submission sensible rather than silently sending 0/5.
+  const [paymentRating, setPaymentRating] = useState(5);
+  const [behaviorRating, setBehaviorRating] = useState(5);
+  const [gstNumber, setGstNumber] = useState("");
   const [comment, setComment] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -27,6 +34,8 @@ export default function Rate() {
     try {
       await reviewsApi.create({
         sellerId, buyerId: user.id, rating, comment: comment.trim(),
+        paymentRating, behaviorRating,
+        gstNumber: gstNumber.trim() || undefined,
       });
       show("Thanks for the review!", "success");
       router.back();
@@ -66,7 +75,33 @@ export default function Rate() {
             {["", "Poor", "Fair", "Good", "Great", "Excellent"][rating]}
           </AppText>
 
-          <AppText variant="caption" style={{ marginTop: 24, marginBottom: 6 }}>YOUR COMMENT</AppText>
+          <StarSubRating
+            label="Payment behavior"
+            value={paymentRating}
+            onChange={setPaymentRating}
+            testIDPrefix="payment-star"
+          />
+          <StarSubRating
+            label="General conduct"
+            value={behaviorRating}
+            onChange={setBehaviorRating}
+            testIDPrefix="behavior-star"
+          />
+
+          <AppText variant="caption" style={{ marginTop: 20, marginBottom: 6 }}>
+            GST NUMBER (OPTIONAL — helps verify this is a real business transaction)
+          </AppText>
+          <TextInput
+            testID="rate-gst"
+            value={gstNumber}
+            onChangeText={setGstNumber}
+            placeholder="e.g. 24AAAAA0000A1Z5"
+            placeholderTextColor={colors.muted}
+            autoCapitalize="characters"
+            style={styles.gstInput}
+          />
+
+          <AppText variant="caption" style={{ marginTop: 20, marginBottom: 6 }}>YOUR COMMENT</AppText>
           <TextInput
             testID="rate-comment"
             value={comment} onChangeText={setComment}
@@ -89,6 +124,29 @@ export default function Rate() {
   );
 }
 
+function StarSubRating({
+  label, value, onChange, testIDPrefix,
+}: {
+  label: string; value: number; onChange: (n: number) => void; testIDPrefix: string;
+}) {
+  return (
+    <View style={{ marginTop: 20 }}>
+      <AppText variant="caption" style={{ marginBottom: 6 }}>{label.toUpperCase()}</AppText>
+      <View style={{ flexDirection: "row", gap: 6 }}>
+        {[1, 2, 3, 4, 5].map((n) => (
+          <TouchableOpacity key={n} onPress={() => onChange(n)} testID={`${testIDPrefix}-${n}`} hitSlop={6}>
+            <Ionicons
+              name={n <= value ? "star" : "star-outline"}
+              size={22}
+              color={colors.secondary}
+            />
+          </TouchableOpacity>
+        ))}
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   wrap: { flex: 1, padding: 20 },
   hero: { alignItems: "center" },
@@ -98,6 +156,11 @@ const styles = StyleSheet.create({
     alignItems: "center", justifyContent: "center",
   },
   starsRow: { flexDirection: "row", justifyContent: "center", gap: 10, marginTop: 24 },
+  gstInput: {
+    height: 48, paddingHorizontal: space.md, borderRadius: radius.md,
+    backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
+    fontFamily: fonts.mono, fontSize: 14, color: colors.ink,
+  },
   input: {
     minHeight: 120, padding: space.md, borderRadius: radius.md,
     backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,

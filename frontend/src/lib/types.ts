@@ -35,6 +35,10 @@ export type Profile = {
   createdAt: string;
   isBanned: boolean;
   isSuspendedUntil: string | null;
+  // STEP 8 — set automatically once a trader accumulates enough low-rated
+  // reviews (see reviewsApi.create's auto-flag logic). Warning badge only —
+  // does not hide the trader or their listings.
+  isFlagged?: boolean;
 };
 
 export type Listing = {
@@ -128,9 +132,17 @@ export type Review = {
   sellerId: UUID;
   buyerId: UUID;
   listingId?: UUID;
-  rating: number; // 1..5
+  rating: number; // 1..5 — overall rating
   comment: string;
   createdAt: string;
+  // STEP 8 — trader review additions per client request: GST number (so
+  // reviews can be tied to a verifiable business, not just a name), plus
+  // separate sub-ratings for payment behavior and general conduct. All
+  // optional so this stays backward-compatible with older reviews that only
+  // ever had an overall rating + comment.
+  gstNumber?: string;
+  paymentRating?: number; // 1..5
+  behaviorRating?: number; // 1..5
 };
 
 export type Boost = {
