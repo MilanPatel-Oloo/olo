@@ -4,8 +4,10 @@ import React, { useState } from "react";
 import { ScrollView, StyleSheet, Switch, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import { useTranslation } from "react-i18next";
 import { useAuth } from "@/src/lib/authContext";
 import { mockDb } from "@/src/lib/mockDb";
+import { setLanguage, SUPPORTED_LANGUAGES } from "@/src/lib/i18n";
 import { AppText } from "@/src/components/AppText";
 import { Header, ScreenContainer } from "@/src/components/ui";
 import { useToast } from "@/src/components/Toast";
@@ -15,14 +17,26 @@ export default function Settings() {
   const router = useRouter();
   const { signOut } = useAuth();
   const { show } = useToast();
+  const { i18n } = useTranslation();
   const [notif, setNotif] = useState(true);
   const [locSharing, setLocSharing] = useState(true);
+  const [changingLang, setChangingLang] = useState<string | null>(null);
 
   const deleteAccount = async () => {
     await signOut();
     await mockDb.reset();
     show("Account & local data cleared", "success");
     router.replace("/auth/login");
+  };
+
+  const pickLanguage = async (code: string) => {
+    if (i18n.language === code) return;
+    setChangingLang(code);
+    try {
+      await setLanguage(code);
+    } finally {
+      setChangingLang(null);
+    }
   };
 
   return (
@@ -32,6 +46,30 @@ export default function Settings() {
         <Section title="Preferences">
           <ToggleRow icon="notifications" label="Push notifications" value={notif} onChange={setNotif} testID="settings-notif" />
           <ToggleRow icon="location" label="Location sharing" value={locSharing} onChange={setLocSharing} testID="settings-loc" />
+        </Section>
+
+        {/* Language — simple tappable-row list, no modal needed. Selected
+            language shows a checkmark; tapping another calls setLanguage()
+            (from src/lib/i18n.ts), which switches i18next's active language
+            and persists the choice for next app launch. */}
+        <Section title="Language">
+          {SUPPORTED_LANGUAGES.map((lang) => (
+            <TouchableOpacity
+              key={lang.code}
+              testID={`settings-lang-${lang.code}`}
+              onPress={() => pickLanguage(lang.code)}
+              style={[styles.row, i18n.language === lang.code && styles.rowActive]}
+              disabled={changingLang != null}
+            >
+              <View style={styles.rowIcon}><Ionicons name="language" size={18} color={colors.primary} /></View>
+              <AppText variant="bodyMed" style={{ flex: 1 }}>{lang.label}</AppText>
+              {changingLang === lang.code ? (
+                <AppText variant="caption" color={colors.muted}>…</AppText>
+              ) : i18n.language === lang.code ? (
+                <Ionicons name="checkmark-circle" size={20} color={colors.primary} />
+              ) : null}
+            </TouchableOpacity>
+          ))}
         </Section>
 
         <Section title="Account">
@@ -100,6 +138,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface, borderRadius: radius.md,
     borderWidth: 1, borderColor: colors.border,
   },
+  rowActive: { borderColor: colors.primary, backgroundColor: colors.primaryTint },
   rowIcon: { width: 32, height: 32, borderRadius: 10, backgroundColor: colors.primaryTint, alignItems: "center", justifyContent: "center" },
   dangerZone: { marginTop: 12, gap: 8 },
   dangerRow: {

@@ -1,0 +1,27 @@
+{
+  "nav": {
+    "home": "Home",
+    "browse": "Browse",
+    "chats": "Chats",
+    "profile": "Profile"
+  },
+  "home": {
+    "deliverTo": "Deliver to",
+    "setYourCity": "Set your city",
+    "searchPlaceholder": "Search machines, property, services…",
+    "categories": "Categories",
+    "seeAll": "See all",
+    "featuredNearYou": "Featured near you",
+    "freshListings": "Fresh listings",
+    "items": "items"
+  },
+  "settings": {
+    "title": "Settings",
+    "language": "Language",
+    "chooseLanguage": "Choose language"
+  },
+  "common": {
+    "save": "Save",
+    "cancel": "Cancel"
+  }
+}

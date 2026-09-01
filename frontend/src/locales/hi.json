@@ -1,0 +1,27 @@
+{
+  "nav": {
+    "home": "होम",
+    "browse": "ब्राउज़ करें",
+    "chats": "चैट",
+    "profile": "प्रोफ़ाइल"
+  },
+  "home": {
+    "deliverTo": "डिलीवरी हेतु",
+    "setYourCity": "अपना शहर चुनें",
+    "searchPlaceholder": "मशीनें, संपत्ति, सेवाएँ खोजें…",
+    "categories": "श्रेणियाँ",
+    "seeAll": "सभी देखें",
+    "featuredNearYou": "आपके पास फ़ीचर्ड",
+    "freshListings": "नई लिस्टिंग",
+    "items": "आइटम"
+  },
+  "settings": {
+    "title": "सेटिंग्स",
+    "language": "भाषा",
+    "chooseLanguage": "भाषा चुनें"
+  },
+  "common": {
+    "save": "सहेजें",
+    "cancel": "रद्द करें"
+  }
+}

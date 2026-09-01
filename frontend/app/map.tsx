@@ -1,8 +1,9 @@
 // OpenStreetMap nearby view — Leaflet embedded via WebView (iOS/Android) or iframe (web).
-// Pins are drawn from active listings that have lat/lng.
+// Pins are drawn from active listings that have lat/lng. Includes a city
+// search (from our static Indian city list) that recenters the map.
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Platform, StyleSheet, TouchableOpacity, View } from "react-native";
+import { Platform, StyleSheet, TextInput, TouchableOpacity, View, FlatList } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { WebView } from "react-native-webview";
@@ -10,15 +11,17 @@ import { listingsApi } from "@/src/lib/api";
 import type { Listing } from "@/src/lib/types";
 import { AppText } from "@/src/components/AppText";
 import { Header, ScreenContainer } from "@/src/components/ui";
-import { colors, radius, shadow } from "@/src/theme/tokens";
+import { colors, fonts, radius, shadow } from "@/src/theme/tokens";
+import { INDIA_CENTER, searchIndianCities, type IndianCity } from "@/src/lib/indianCities";
 
-function buildLeafletHtml(listings: Listing[]) {
+function buildLeafletHtml(listings: Listing[], center: { lat: number; lng: number }, zoom: number) {
   const withCoords = listings.filter((l) => l.lat != null && l.lng != null);
-  const center = withCoords[0] ? [withCoords[0].lat, withCoords[0].lng] : [6.5244, 3.3792]; // Lagos default
   const markers = withCoords.map((l) => ({
     id: l.id, lat: l.lat, lng: l.lng,
     title: l.title.replace(/"/g, ""),
-    price: `$${l.price}`,
+    // Fixed: was hardcoded "$" — now uses the Rupee symbol to match the
+    // rest of the app.
+    price: `₹${l.price}`,
     city: l.city.replace(/"/g, ""),
   }));
 
@@ -39,7 +42,7 @@ function buildLeafletHtml(listings: Listing[]) {
 <div id="map"></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
-  const map = L.map('map', { zoomControl: true }).setView([${center[0]}, ${center[1]}], 5);
+  const map = L.map('map', { zoomControl: true }).setView([${center.lat}, ${center.lng}], ${zoom});
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution: '&copy; OpenStreetMap',
     maxZoom: 19,
@@ -59,7 +62,11 @@ function buildLeafletHtml(listings: Listing[]) {
     marker.addTo(map);
     group.addLayer(marker);
   });
-  if (markers.length > 0) {
+  // Only auto-fit to markers when we weren't given an explicit city search
+  // center (zoom === 5 is our "just showing everything" default). Once the
+  // user searches a specific city, we want the map to actually stay on
+  // that city, not immediately re-fit back out to every listing.
+  if (markers.length > 0 && ${zoom} <= 5) {
     try { map.fitBounds(group.getBounds().pad(0.2)); } catch (e) {}
   }
 </script>
@@ -70,11 +77,34 @@ function buildLeafletHtml(listings: Listing[]) {
 export default function MapScreen() {
   const router = useRouter();
   const [listings, setListings] = useState<Listing[]>([]);
+  const [mapCenter, setMapCenter] = useState(INDIA_CENTER);
+  const [mapZoom, setMapZoom] = useState(5);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [showResults, setShowResults] = useState(false);
   const webRef = useRef<WebView | null>(null);
 
   useEffect(() => { listingsApi.list({ sort: "newest" }).then(setListings); }, []);
 
-  const html = useMemo(() => buildLeafletHtml(listings), [listings]);
+  const searchResults = useMemo(
+    () => (searchQuery.trim() ? searchIndianCities(searchQuery).slice(0, 8) : []),
+    [searchQuery],
+  );
+
+  const selectCity = (city: IndianCity) => {
+    setMapCenter({ lat: city.lat, lng: city.lng });
+    setMapZoom(11);
+    setSearchQuery(city.name);
+    setShowResults(false);
+  };
+
+  // Rebuilds the whole map (full WebView/iframe reload) whenever center/zoom
+  // changes. Simpler and more reliable across both web (iframe) and native
+  // (WebView) than trying to message an already-mounted map instance —
+  // costs a brief reload flash, worth it for the reliability.
+  const html = useMemo(
+    () => buildLeafletHtml(listings, mapCenter, mapZoom),
+    [listings, mapCenter, mapZoom],
+  );
 
   const handlePin = useCallback((id: string) => {
     router.push(`/listing/${id}`);
@@ -93,6 +123,51 @@ export default function MapScreen() {
   return (
     <ScreenContainer edges={["top"]}>
       <Header title="Nearby" />
+
+      {/* City search — recenters the map to one of our known Indian cities.
+          NOTE: this is city-level search from a fixed list, not full
+          address/pincode lookup (that needs the Google Geocoding API,
+          which requires a billing-enabled Google Cloud account — a later
+          upgrade). */}
+      <View style={styles.searchWrap}>
+        <View style={styles.searchBar}>
+          <Ionicons name="search" size={16} color={colors.muted} />
+          <TextInput
+            testID="map-city-search"
+            value={searchQuery}
+            onChangeText={(v) => { setSearchQuery(v); setShowResults(true); }}
+            onFocus={() => setShowResults(true)}
+            placeholder="Search Indian city…"
+            placeholderTextColor={colors.muted}
+            style={styles.searchInput}
+          />
+          {searchQuery.length > 0 && (
+            <TouchableOpacity onPress={() => { setSearchQuery(""); setShowResults(false); }} hitSlop={8}>
+              <Ionicons name="close-circle" size={16} color={colors.muted} />
+            </TouchableOpacity>
+          )}
+        </View>
+        {showResults && searchResults.length > 0 && (
+          <View style={styles.searchDropdown}>
+            <FlatList
+              data={searchResults}
+              keyExtractor={(c) => c.name}
+              keyboardShouldPersistTaps="handled"
+              renderItem={({ item }) => (
+                <TouchableOpacity
+                  testID={`map-city-result-${item.name}`}
+                  onPress={() => selectCity(item)}
+                  style={styles.searchResultRow}
+                >
+                  <AppText variant="bodyMed">{item.name}</AppText>
+                  <AppText variant="caption" color={colors.muted}>{item.state}</AppText>
+                </TouchableOpacity>
+              )}
+            />
+          </View>
+        )}
+      </View>
+
       <View style={styles.mapWrap} testID="map-screen">
         {Platform.OS === "web" ? (
           <iframe
@@ -117,7 +192,7 @@ export default function MapScreen() {
 
         <View style={styles.legend}>
           <View style={styles.legendPin}>
-            <AppText variant="caption" color={colors.primaryDark} style={{ fontWeight: "800" }}>$</AppText>
+            <AppText variant="caption" color={colors.primaryDark} style={{ fontWeight: "800" }}>₹</AppText>
           </View>
           <AppText variant="caption" color={colors.muted}>
             {listings.filter((l) => l.lat != null).length} nearby · Tap a pin
@@ -138,6 +213,23 @@ export default function MapScreen() {
 }
 
 const styles = StyleSheet.create({
+  searchWrap: { paddingHorizontal: 16, paddingTop: 8, zIndex: 10 },
+  searchBar: {
+    flexDirection: "row", alignItems: "center", gap: 8,
+    backgroundColor: colors.surface, borderRadius: radius.pill,
+    borderWidth: 1, borderColor: colors.border,
+    paddingHorizontal: 14, height: 42,
+  },
+  searchInput: { flex: 1, fontFamily: fonts.body, fontSize: 14, color: colors.ink },
+  searchDropdown: {
+    marginTop: 4, maxHeight: 220,
+    backgroundColor: colors.surface, borderRadius: radius.md,
+    borderWidth: 1, borderColor: colors.border,
+    ...shadow.card,
+  },
+  searchResultRow: {
+    padding: 12, borderBottomWidth: 1, borderBottomColor: colors.border,
+  },
   mapWrap: { flex: 1, position: "relative" },
   legend: {
     position: "absolute", left: 12, top: 12,

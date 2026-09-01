@@ -38,10 +38,18 @@ export default function Categories() {
             <View style={[styles.iconWrap, { backgroundColor: c.color }]}>
               <Ionicons name={c.icon as any} size={26} color={colors.primary} />
             </View>
-            <AppText variant="bodyMed" style={{ marginTop: 10, textAlign: "center" }} numberOfLines={2}>
-              {c.name}
-            </AppText>
-            <AppText variant="caption" style={{ textAlign: "center" }}>
+            {/* Fixed-height name block (2 lines' worth) so every tile's icon
+                sits at the same Y position, whether the category name is
+                short ("Property") or long ("Roll Polish / Fusing Machine")
+                — previously the whole icon+name+sub block was centered as
+                one unit, so longer names pushed the icon up relative to
+                shorter ones in neighboring tiles. */}
+            <View style={styles.nameBlock}>
+              <AppText variant="bodyMed" style={{ textAlign: "center" }} numberOfLines={2}>
+                {c.name}
+              </AppText>
+            </View>
+            <AppText variant="caption" style={{ textAlign: "center", marginTop: 2 }}>
               {c.subcategories.length} sub
             </AppText>
           </TouchableOpacity>
@@ -67,12 +75,23 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     backgroundColor: colors.surface,
     borderWidth: 1, borderColor: colors.border,
-    alignItems: "center", justifyContent: "center",
-    padding: 10,
+    alignItems: "center",
+    // Anchored to the top (not centered) so icon position never shifts
+    // based on how much text a given tile happens to have below it.
+    justifyContent: "flex-start",
+    paddingTop: 16,
+    paddingHorizontal: 10,
     ...shadow.card,
   },
   iconWrap: {
     width: 56, height: 56, borderRadius: 14,
     alignItems: "center", justifyContent: "center",
+  },
+  nameBlock: {
+    // Reserves space for exactly 2 lines of bodyMed text, regardless of
+    // whether this particular category's name actually wraps to 2 lines.
+    minHeight: 36,
+    justifyContent: "center",
+    marginTop: 10,
   },
 });

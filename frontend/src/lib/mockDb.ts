@@ -26,10 +26,11 @@ type Tables = {
   banners: PromoBanner[];
 };
 
-// Bumped v6 -> v7: added the "banners" table for the admin-managed home
-// screen ad slider. New tables also need this bump — otherwise devices on
-// v6 would hydrate from old storage with no "banners" key at all, and
-// db.banners would stay undefined instead of an empty array.
+// Bumped v6 -> v7 originally for the banners table. Also fixes a real bug:
+// SEED_ADMIN was imported here but never actually inserted into db.admins,
+// so admin login always failed with "Invalid admin credentials" — there was
+// no admin record to match against. Now seeded on first run, and merged in
+// for devices that already hydrated without it (same pattern as sellers).
 const STORAGE_KEY = "@olooplus.mockdb.v7";
 
 let db: Tables = {
@@ -76,11 +77,13 @@ export function initMockDb(): Promise<void> {
   initPromise = (async () => {
     const hydrated = await hydrate();
     if (!hydrated) {
-      // First run: seed catalog + sellers + demo listings + demo banners.
+      // First run: seed catalog + sellers + demo listings + demo banners
+      // + the admin account.
       db.categories = CATEGORIES;
       db.profiles = SEED_SELLERS;
       db.listings = SEED_LISTINGS;
       db.banners = SEED_BANNERS;
+      db.admins = [SEED_ADMIN];
       await persist();
     } else {
       // Always keep categories fresh (schema-like).
@@ -93,11 +96,15 @@ export function initMockDb(): Promise<void> {
         if (!db.listings.find((x) => x.id === l.id)) db.listings.push(l);
       });
       // banners table may not exist yet on devices upgrading from an older
-      // shape even within v7 — guard just in case, then merge seed banners.
+      // shape — guard just in case, then merge seed banners.
       if (!db.banners) db.banners = [];
       SEED_BANNERS.forEach((b) => {
         if (!db.banners.find((x) => x.id === b.id)) db.banners.push(b);
       });
+      // Same guard/merge for admins, since this table was previously never
+      // populated on any existing device regardless of storage key.
+      if (!db.admins) db.admins = [];
+      if (!db.admins.find((a) => a.id === SEED_ADMIN.id)) db.admins.push(SEED_ADMIN);
       await persist();
     }
   })();

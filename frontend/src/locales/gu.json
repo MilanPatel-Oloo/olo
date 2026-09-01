@@ -1,0 +1,27 @@
+{
+  "nav": {
+    "home": "હોમ",
+    "browse": "બ્રાઉઝ કરો",
+    "chats": "ચેટ્સ",
+    "profile": "પ્રોફાઇલ"
+  },
+  "home": {
+    "deliverTo": "ડિલિવરી માટે",
+    "setYourCity": "તમારું શહેર પસંદ કરો",
+    "searchPlaceholder": "મશીનો, પ્રોપર્ટી, સેવાઓ શોધો…",
+    "categories": "શ્રેણીઓ",
+    "seeAll": "બધું જુઓ",
+    "featuredNearYou": "તમારી નજીક ફીચર્ડ",
+    "freshListings": "નવી યાદીઓ",
+    "items": "વસ્તુઓ"
+  },
+  "settings": {
+    "title": "સેટિંગ્સ",
+    "language": "ભાષા",
+    "chooseLanguage": "ભાષા પસંદ કરો"
+  },
+  "common": {
+    "save": "સાચવો",
+    "cancel": "રદ કરો"
+  }
+}

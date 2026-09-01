@@ -7,6 +7,7 @@ import {
 import { useFocusEffect, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTranslation } from "react-i18next";
 import { bannersApi, categoriesApi, listingsApi, notificationsApi, savedApi } from "@/src/lib/api";
 import { useAuth } from "@/src/lib/authContext";
 import type { Category, Listing, PromoBanner } from "@/src/lib/types";
@@ -21,6 +22,7 @@ export default function Home() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
+  const { t } = useTranslation();
   const [cats, setCats] = useState<Category[]>([]);
   const [listings, setListings] = useState<Listing[]>([]);
   const [featured, setFeatured] = useState<Listing[]>([]);
@@ -80,12 +82,17 @@ export default function Home() {
       {/* Sticky header */}
       <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
         <View style={styles.headerTop}>
-          <View style={styles.locationRow}>
+          <TouchableOpacity
+            testID="home-location-row"
+            onPress={() => router.push("/location-picker")}
+            style={styles.locationRow}
+            hitSlop={8}
+          >
             <Ionicons name="location" size={14} color={colors.secondary} />
-            <AppText variant="caption" color={colors.background} style={{ opacity: 0.85 }}>Deliver to</AppText>
-            <AppText variant="bodyMed" color={colors.background}>{user?.city ?? "Set your city"}</AppText>
+            <AppText variant="caption" color={colors.background} style={{ opacity: 0.85 }}>{t("home.deliverTo")}</AppText>
+            <AppText variant="bodyMed" color={colors.background}>{user?.city || t("home.setYourCity")}</AppText>
             <Ionicons name="chevron-down" size={14} color={colors.background} />
-          </View>
+          </TouchableOpacity>
           <View style={{ flexDirection: "row", gap: 8 }}>
             <TouchableOpacity
               testID="header-map"
@@ -120,7 +127,7 @@ export default function Home() {
           style={styles.searchBar}
         >
           <Ionicons name="search" size={18} color={colors.muted} />
-          <AppText variant="body" color={colors.muted}>Search machines, property, services…</AppText>
+          <AppText variant="body" color={colors.muted}>{t("home.searchPlaceholder")}</AppText>
         </TouchableOpacity>
       </View>
 
@@ -140,9 +147,9 @@ export default function Home() {
 
             {/* Categories */}
             <View style={styles.sectionRow}>
-              <AppText variant="title">Categories</AppText>
+              <AppText variant="title">{t("home.categories")}</AppText>
               <TouchableOpacity onPress={() => router.push("/(tabs)/categories")} testID="see-all-categories">
-                <AppText variant="bodyMed" color={colors.primary}>See all</AppText>
+                <AppText variant="bodyMed" color={colors.primary}>{t("home.seeAll")}</AppText>
               </TouchableOpacity>
             </View>
             <ScrollView
@@ -161,6 +168,11 @@ export default function Home() {
                   <View style={[styles.catIcon, { backgroundColor: c.color }]}>
                     <Ionicons name={c.icon as any} size={22} color={colors.primary} />
                   </View>
+                  {/* Category names themselves (from seedData.ts, e.g.
+                      "Embroidery Machine") are NOT translated here — they're
+                      client data, not app UI chrome, so translating them
+                      would need a separate per-category translation
+                      approach, not this static UI-text i18n setup. */}
                   <AppText variant="caption" style={{ textAlign: "center" }} numberOfLines={2}>{c.name}</AppText>
                 </TouchableOpacity>
               ))}
@@ -170,7 +182,7 @@ export default function Home() {
             {featured.length > 0 && (
               <>
                 <View style={styles.sectionRow}>
-                  <AppText variant="title">Featured near you</AppText>
+                  <AppText variant="title">{t("home.featuredNearYou")}</AppText>
                   <View style={styles.hotChip}>
                     <Ionicons name="flame" size={12} color={colors.secondary} />
                     <AppText variant="caption" color={colors.background} style={{ fontWeight: "700" }}>HOT</AppText>
@@ -200,8 +212,8 @@ export default function Home() {
             )}
 
             <View style={[styles.sectionRow, { marginTop: 20 }]}>
-              <AppText variant="title">Fresh listings</AppText>
-              <AppText variant="caption">{listings.length} items</AppText>
+              <AppText variant="title">{t("home.freshListings")}</AppText>
+              <AppText variant="caption">{listings.length} {t("home.items")}</AppText>
             </View>
           </View>
         }
