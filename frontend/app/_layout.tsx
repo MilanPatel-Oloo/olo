@@ -26,7 +26,15 @@ export default function RootLayout() {
     }
   }, [iconLoaded, iconError, appFontsReady]);
 
-  if ((!iconLoaded && !iconError) || !appFontsReady) return null;
+  // IMPORTANT: do NOT return null here while fonts are loading. Expo Router
+  // requires the root layout to mount a navigator (<Stack> below) on the
+  // very first render — returning null instead skips that entirely, which
+  // is what caused "Attempted to navigate before mounting the Root Layout
+  // component" whenever any nested layout (e.g. admin/_layout.tsx) tried to
+  // navigate while this component was still returning null. The native
+  // splash screen (SplashScreen.preventAutoHideAsync() above) already
+  // covers the loading period visually, so there's no flash of unstyled
+  // content from mounting the tree immediately instead of waiting.
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
