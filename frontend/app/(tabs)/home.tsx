@@ -38,7 +38,19 @@ export default function Home() {
     ]);
     setCats(c);
     setListings(l);
-    setFeatured(l.filter((x) => x.isFeatured).slice(0, 6));
+    // Admin-ranked listings (lower featuredOrder = shows first) come first;
+    // featured listings with no rank set fall back after those, newest-first.
+    const featuredSorted = l
+      .filter((x) => x.isFeatured)
+      .sort((a, b) => {
+        const aRanked = a.featuredOrder != null;
+        const bRanked = b.featuredOrder != null;
+        if (aRanked && bRanked) return a.featuredOrder! - b.featuredOrder!;
+        if (aRanked && !bRanked) return -1;
+        if (!aRanked && bRanked) return 1;
+        return a.createdAt < b.createdAt ? 1 : -1;
+      });
+    setFeatured(featuredSorted.slice(0, 6));
     setSaved(new Set(s.map((x) => x.listingId)));
     setBanners(b);
     if (user) setUnread(await notificationsApi.unreadCount(user.id));

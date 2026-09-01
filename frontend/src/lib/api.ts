@@ -32,13 +32,11 @@ export const auth = {
     await storage.removeItem(OTP_PENDING_KEY);
   },
 
-  // Send OTP — in mock mode always succeeds & any 6-digit works but 123456 is the "correct" one.
   async sendOtp(payload: { name?: string; phone: string; email?: string; city?: string }) {
     if (isMockMode) {
       await storage.setItem(OTP_PENDING_KEY, JSON.stringify(payload));
       return { ok: true, hint: "Use OTP 123456 to continue (mock preview)." };
     }
-    // Real Supabase path — deferred to Phase 2 with real keys.
     return { ok: true, hint: "Enter the 6-digit code sent to your phone." };
   },
 
@@ -49,7 +47,6 @@ export const auth = {
     const pending = pendingRaw ? JSON.parse(pendingRaw) : { name: "New User", phone: "", city: "" };
 
     await mockDb.ready();
-    // Find existing profile by phone or email; else create.
     const existing = mockDb.select("profiles").find(
       (p) => (pending.phone && p.phone === pending.phone) ||
              (pending.email && p.email === pending.email),
@@ -112,7 +109,6 @@ export const listingsApi = {
     await mockDb.ready();
     let out = mockDb.select("listings");
 
-    // Default to active listings only when caller didn't override.
     if (!filters.status && !filters.sellerId) {
       out = out.filter((l) => l.status === "active");
     } else if (filters.status) {
@@ -134,7 +130,13 @@ export const listingsApi = {
     switch (filters.sort) {
       case "price_asc": out.sort((a, b) => a.price - b.price); break;
       case "price_desc": out.sort((a, b) => b.price - a.price); break;
-      default: out.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+      default:
+        // Plain newest-first — unchanged. Featured/ranked ordering is
+        // intentionally NOT applied here, since this default is used by
+        // search/browse too; reordering those by admin ranking would be a
+        // side effect nobody asked for. Featured ordering is handled
+        // locally in home.tsx, only for the "Featured near you" row.
+        out.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
     }
     return out;
   },
@@ -173,6 +175,16 @@ export const listingsApi = {
   async remove(id: string) {
     await mockDb.ready();
     return mockDb.update("listings", (r) => r.id === id, { status: "removed" } as any);
+  },
+
+  // Admin: mark/unmark a listing as featured, and set its position among
+  // other featured listings. Passing featured=false clears featuredOrder too.
+  async setFeatured(id: string, featured: boolean, order?: number) {
+    await mockDb.ready();
+    return mockDb.update("listings", (r) => r.id === id, {
+      isFeatured: featured,
+      featuredOrder: featured ? order : undefined,
+    } as any);
   },
 };
 
@@ -251,7 +263,6 @@ export const messagesApi = {
     };
     await mockDb.insert("messages", msg);
 
-    // Update chat last message + unread for other participant.
     const chat = mockDb.select("chats").find((c) => c.id === chatId);
     if (chat) {
       const other = chat.participants.find((p) => p !== senderId);
@@ -263,7 +274,6 @@ export const messagesApi = {
         unread,
       } as any);
 
-      // Push notification (in-app) to receiver.
       if (other) {
         await notificationsApi.push(other, {
           type: "message", title: "New message",
@@ -274,7 +284,6 @@ export const messagesApi = {
     return msg;
   },
 
-  // Realtime subscription for a specific chat's messages.
   subscribeToChat(chatId: string, cb: (m: Message) => void) {
     return mockDb.subscribe("messages", (_t, row, evt) => {
       if (evt === "insert" && row.chatId === chatId) cb(row as Message);
@@ -376,14 +385,12 @@ export const verificationsApi = {
 
 // ---------- BANNERS (home screen ad slider) ----------
 export const bannersApi = {
-  // Active banners only, in display order — used by the Home screen carousel.
   async list(): Promise<PromoBanner[]> {
     await mockDb.ready();
     return mockDb.select("banners")
       .filter((b) => b.isActive)
       .sort((a, b) => a.order - b.order);
   },
-  // All banners regardless of active state — used by the admin management screen.
   async listAll(): Promise<PromoBanner[]> {
     await mockDb.ready();
     return mockDb.select("banners").sort((a, b) => a.order - b.order);
@@ -468,8 +475,6 @@ export const adminApi = {
     }
     return list;
   },
-  // STEP 8 — admin view of flagged traders specifically, for the flagged-
-  // traders admin screen.
   async listFlaggedUsers() {
     await mockDb.ready();
     return mockDb.select("profiles").filter((u) => u.isFlagged);
@@ -519,10 +524,6 @@ export const adminApi = {
 };
 
 // ---------- REVIEWS ----------
-// Threshold for auto-flagging a trader: 3+ reviews rated 2 stars or lower
-// trigger a visible "warning badge" on their profile (see Profile.isFlagged).
-// This does NOT hide the trader or their listings — badge only, per client's
-// explicit choice.
 const AUTO_FLAG_MIN_BAD_REVIEWS = 3;
 const BAD_REVIEW_MAX_RATING = 2;
 
@@ -538,23 +539,16 @@ export const reviewsApi = {
     const r: Review = { ...input, id: uid("rv"), createdAt: new Date().toISOString() };
     await mockDb.insert("reviews", r);
 
-    // Recompute seller rating.
     const all = mockDb.select("reviews").filter((x) => x.sellerId === input.sellerId);
     const sum = all.reduce((acc, x) => acc + x.rating, 0);
     const avg = all.length ? sum / all.length : 0;
 
-    // STEP 8 — auto-flag check. Runs on every new review so the badge
-    // appears as soon as the threshold is crossed, not just at signup/seed time.
     const badReviewCount = all.filter((x) => x.rating <= BAD_REVIEW_MAX_RATING).length;
     const shouldFlag = badReviewCount >= AUTO_FLAG_MIN_BAD_REVIEWS;
 
     await mockDb.update("profiles", (p) => p.id === input.sellerId, {
       rating: Math.round(avg * 10) / 10,
       ratingCount: all.length,
-      // Once flagged, stays flagged even if a later good review brings the
-      // bad-review count back under threshold — an admin should be the one
-      // to clear it (via profilesApi.update), not a rating recovering on
-      // its own. Flag if this one-way behavior isn't what's wanted.
       ...(shouldFlag ? { isFlagged: true } : {}),
     } as any);
 

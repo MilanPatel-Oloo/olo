@@ -63,6 +63,10 @@ export type Listing = {
   createdAt: string;
   expiresAt: string;
   isFeatured: boolean;
+  // Admin-set position among featured listings (lower number = shows first,
+  // e.g. 1 appears before 2). Only meaningful when isFeatured is true.
+  // Listings without a featuredOrder fall back to newest-first ordering.
+  featuredOrder?: number;
 };
 
 export type Chat = {

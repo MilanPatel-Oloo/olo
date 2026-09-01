@@ -87,6 +87,21 @@ export default function Login() {
           <AppText variant="caption" style={{ marginTop: 32, textAlign: "center" }}>
             By continuing, you agree to Oloo+ Terms & Privacy Policy.
           </AppText>
+
+          {/* Low-key admin entry point — small, muted, placed well below the
+              main flow so regular buyers/sellers aren't drawn to it, but
+              your client (or you) can always find it here without needing
+              to remember or type a raw URL. */}
+          <TouchableOpacity
+            testID="go-admin-login"
+            onPress={() => router.push("/admin/login")}
+            hitSlop={8}
+            style={{ marginTop: 24, alignSelf: "center" }}
+          >
+            <AppText variant="caption" color={colors.muted} style={{ textAlign: "center", opacity: 0.6 }}>
+              Admin sign in
+            </AppText>
+          </TouchableOpacity>
         </ScrollView>
       </KeyboardAvoidingView>
     </ScreenContainer>
