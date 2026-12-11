@@ -1,11 +1,12 @@
 // Listing card used in home feed, category, search results, saved, my-listings.
 
-import React from "react";
+import React, { useState } from "react";
 import { Image, StyleSheet, TouchableOpacity, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import { colors, radius, shadow, space } from "@/src/theme/tokens";
 import type { Listing } from "@/src/lib/types";
+import { useLocalize } from "@/src/lib/localize";
 import { AppText } from "./AppText";
 import { PriceTag } from "./PriceTag";
 
@@ -18,6 +19,7 @@ type Props = {
 };
 
 export function ListingCard({ listing, variant = "grid", onPress, onToggleSave, saved }: Props) {
+  const loc = useLocalize();
   const router = useRouter();
   const go = onPress ?? (() => router.push(`/listing/${listing.id}`));
 
@@ -29,9 +31,9 @@ export function ListingCard({ listing, variant = "grid", onPress, onToggleSave, 
         activeOpacity={0.85}
         style={styles.row}
       >
-        <Image source={{ uri: listing.photos[0] }} style={styles.rowImage} />
+        <ListingPhoto listing={listing} style={styles.rowImage} iconSize={28} />
         <View style={styles.rowBody}>
-          <AppText variant="subtitle" numberOfLines={2}>{listing.title}</AppText>
+          <AppText variant="subtitle" numberOfLines={2}>{loc.listingTitle(listing)}</AppText>
           <AppText variant="caption" style={{ marginTop: 4 }} numberOfLines={1}>
             {listing.city} • {relativeDate(listing.createdAt)}
           </AppText>
@@ -51,7 +53,7 @@ export function ListingCard({ listing, variant = "grid", onPress, onToggleSave, 
       style={styles.card}
     >
       <View style={styles.imageWrap}>
-        <Image source={{ uri: listing.photos[0] }} style={styles.image} />
+        <ListingPhoto listing={listing} style={styles.image} iconSize={40} />
         {listing.isFeatured && (
           <View style={styles.featured}>
             <Ionicons name="flame" size={12} color={colors.secondary} />
@@ -73,7 +75,7 @@ export function ListingCard({ listing, variant = "grid", onPress, onToggleSave, 
         <PriceTag price={listing.price} size="sm" style={styles.priceOnImage} />
       </View>
       <View style={styles.body}>
-        <AppText variant="bodyMed" numberOfLines={2}>{listing.title}</AppText>
+        <AppText variant="bodyMed" numberOfLines={2}>{loc.listingTitle(listing)}</AppText>
         <View style={styles.meta}>
           <Ionicons name="location-outline" size={12} color={colors.muted} />
           <AppText variant="caption" numberOfLines={1} style={{ flex: 1 }}>
@@ -83,6 +85,30 @@ export function ListingCard({ listing, variant = "grid", onPress, onToggleSave, 
         </View>
       </View>
     </TouchableOpacity>
+  );
+}
+
+// First photo, or a placeholder icon when the listing has none or it fails to load.
+function ListingPhoto({ listing, style, iconSize }: { listing: Listing; style: any; iconSize: number }) {
+  const uri = listing.photos[0];
+  const [failed, setFailed] = useState(false);
+  if (!uri || failed) {
+    if (__DEV__) console.warn("[ListingCard] no usable photo", listing.id, listing.title, JSON.stringify(listing.photos).slice(0, 200));
+    return (
+      <View style={[style, styles.placeholder]}>
+        <Ionicons name="image-outline" size={iconSize} color={colors.muted} />
+      </View>
+    );
+  }
+  return (
+    <Image
+      source={{ uri }}
+      style={style}
+      onError={(e) => {
+        if (__DEV__) console.warn("[ListingCard] photo failed", listing.id, uri.slice(0, 200), e.nativeEvent?.error);
+        setFailed(true);
+      }}
+    />
   );
 }
 
@@ -119,6 +145,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(255,255,255,0.92)",
     alignItems: "center", justifyContent: "center",
   },
+  placeholder: { alignItems: "center", justifyContent: "center", backgroundColor: colors.primaryTint },
   priceOnImage: { position: "absolute", bottom: 8, left: 6 },
   body: { padding: space.md },
   meta: { marginTop: 6, flexDirection: "row", alignItems: "center", gap: 4 },

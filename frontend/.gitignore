@@ -46,3 +46,5 @@ app-example
 backend/venv/
 backend/__pycache__/
 backend/*.pyc
+# Firebase service account keys (admin access; uploaded to EAS, never committed)
+*firebase-adminsdk*.json

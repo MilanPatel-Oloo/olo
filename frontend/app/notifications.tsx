@@ -3,16 +3,19 @@
 import React, { useCallback, useState } from "react";
 import { FlatList, StyleSheet, TouchableOpacity, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { notificationsApi } from "@/src/lib/api";
 import { useAuth } from "@/src/lib/authContext";
 import type { Notification } from "@/src/lib/types";
 import { AppText } from "@/src/components/AppText";
-import { EmptyState, Header, ScreenContainer } from "@/src/components/ui";
+import { EmptyState, Header, LoadError, ScreenContainer } from "@/src/components/ui";
+import { Loader } from "@/src/components/Loader";
 import { colors, fonts, radius } from "@/src/theme/tokens";
+import { useLoad } from "@/src/hooks/useLoad";
 
 const ICONS: Record<Notification["type"], keyof typeof import("@expo/vector-icons").Ionicons.glyphMap> = {
   message: "chatbubble-ellipses",
+  new_listing: "pricetag",
   view_milestone: "trending-up",
   expiring: "time",
   verification: "shield-checkmark",
@@ -29,17 +32,21 @@ export default function Notifications() {
     const list = await notificationsApi.list(user.id);
     setItems(list);
   }, [user]);
+  const { reload, loadError, loading } = useLoad(load);
 
   useFocusEffect(useCallback(() => {
-    load();
-    if (user) notificationsApi.markAllRead(user.id);
-  }, [load, user]));
+    reload();
+    if (user) notificationsApi.markAllRead(user.id).catch(() => {}); // retried on next visit
+  }, [reload, user]));
 
   return (
     <ScreenContainer>
       <Header title="Notifications" />
-      {items.length === 0 ? (
-        <EmptyState icon="notifications-outline" title="All caught up" message="You'll see messages, ad updates, and verification results here." />
+      {loadError && <LoadError onRetry={reload} />}
+      {loading ? (
+        <Loader />
+      ) : items.length === 0 ? (
+        <EmptyState icon="notifications-outline" title="All caught up" message="You'll see messages, new listings, ad updates, and verification results here." />
       ) : (
         <FlatList
           data={items}
@@ -50,6 +57,7 @@ export default function Notifications() {
               testID={`notification-${item.id}`}
               onPress={() => {
                 if (item.type === "message" && item.relatedId) router.push(`/chat/${item.relatedId}`);
+                if (item.type === "new_listing" && item.relatedId) router.push(`/listing/${item.relatedId}`);
               }}
               style={[styles.row, !item.isRead && { backgroundColor: colors.primaryTint }]}
             >

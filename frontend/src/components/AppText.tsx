@@ -27,11 +27,30 @@ const styles = StyleSheet.create<Record<Variant, TextStyle>>({
   monoBold:     { fontFamily: fonts.monoBold, fontSize: 14, color: colors.ink },
 });
 
+// Each font file has one weight, so fontWeight makes Android fake the bold after
+// measuring the text. The faked letters are wider and the last one gets clipped
+// ("Nex"), so bold text uses the real bold file instead.
+const BOLD_FONT: Partial<Record<string, string>> = {
+  [fonts.body]: fonts.bodyBold,
+  [fonts.bodyMed]: fonts.bodyBold,
+  [fonts.bodyBold]: fonts.bodyBold,
+  [fonts.mono]: fonts.monoBold,
+  [fonts.monoBold]: fonts.monoBold,
+};
+
+function withRealBold(style: TextStyle): TextStyle {
+  const { fontWeight } = style;
+  if (fontWeight !== "bold" && !(Number(fontWeight) >= 600)) return style;
+  const boldFont = style.fontFamily ? BOLD_FONT[style.fontFamily] : undefined;
+  return boldFont ? { ...style, fontFamily: boldFont, fontWeight: undefined } : style;
+}
+
 export function AppText({
   variant = "body",
   style,
   color,
   ...rest
 }: TextProps & { variant?: Variant; color?: string }) {
-  return <Text {...rest} style={[styles[variant], color ? { color } : null, style]} />;
+  const flat = StyleSheet.flatten([styles[variant], color ? { color } : null, style]) as TextStyle;
+  return <Text {...rest} style={withRealBold(flat)} />;
 }

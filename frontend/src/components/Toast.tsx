@@ -3,7 +3,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { Animated, StyleSheet, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, radius, shadow } from "@/src/theme/tokens";
 import { AppText } from "./AppText";
 

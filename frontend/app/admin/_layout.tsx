@@ -1,7 +1,8 @@
 import { Stack, usePathname, useRootNavigationState, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { View, ActivityIndicator } from "react-native";
-import { adminApi } from "@/src/lib/api";
+import { View } from "react-native";
+import { Loader } from "@/src/components/Loader";
+import { adminApi, auth } from "@/src/lib/api";
 import { colors } from "@/src/theme/tokens";
 
 export default function AdminLayout() {
@@ -9,7 +10,6 @@ export default function AdminLayout() {
   const pathname = usePathname();
   const rootNavigationState = useRootNavigationState();
   const [checking, setChecking] = useState(true);
-  const [ok, setOk] = useState(false);
 
   useEffect(() => {
     if (!rootNavigationState?.key) return; // navigator not ready yet — wait
@@ -28,18 +28,22 @@ export default function AdminLayout() {
         if (pathname !== "/admin/login") {
           router.replace("/admin/login");
         }
-        setOk(false);
-      } else {
-        setOk(true);
       }
       setChecking(false);
     })();
   }, [rootNavigationState?.key, router, pathname]);
 
+  // Session ended while in the admin area (expired/rejected JWT or logout).
+  const onLoginScreen = pathname === "/admin/login";
+  useEffect(() => {
+    if (onLoginScreen) return;
+    return auth.onSignedOut(() => router.replace("/admin/login"));
+  }, [onLoginScreen, router]);
+
   if (checking) {
     return (
-      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.background }}>
-        <ActivityIndicator color={colors.primary} />
+      <View style={{ flex: 1, backgroundColor: colors.background }}>
+        <Loader fill />
       </View>
     );
   }

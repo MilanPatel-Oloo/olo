@@ -5,9 +5,11 @@ import { FlatList, Image, StyleSheet, View } from "react-native";
 import { adminApi, profilesApi, verificationsApi } from "@/src/lib/api";
 import type { Profile, Verification } from "@/src/lib/types";
 import { AppText } from "@/src/components/AppText";
-import { Button, EmptyState, Header, ScreenContainer } from "@/src/components/ui";
+import { Button, EmptyState, Header, LoadError, ScreenContainer } from "@/src/components/ui";
+import { Loader } from "@/src/components/Loader";
 import { useToast } from "@/src/components/Toast";
 import { colors, fonts, radius, space } from "@/src/theme/tokens";
+import { useLoad } from "@/src/hooks/useLoad";
 
 type Row = { v: Verification; user: Profile | null };
 
@@ -20,20 +22,24 @@ export default function AdminVerifications() {
     const enriched = await Promise.all(list.map(async (v) => ({ v, user: await profilesApi.get(v.userId) })));
     setRows(enriched);
   }, []);
+  const { reload, loadError, loading } = useLoad(load);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { reload(); }, [reload]);
 
   const decide = async (id: string, status: "approved" | "rejected") => {
     const adminId = (await adminApi.current())?.id ?? "";
     await verificationsApi.setStatus(id, status, adminId);
     show(status === "approved" ? "User verified" : "Rejected", status === "approved" ? "success" : "info");
-    load();
+    reload();
   };
 
   return (
     <ScreenContainer>
       <Header title="Verifications" />
-      {rows.length === 0 ? (
+      {loadError && <LoadError onRetry={reload} />}
+      {loading ? (
+        <Loader />
+      ) : rows.length === 0 ? (
         <EmptyState icon="shield-checkmark" title="No pending verifications" />
       ) : (
         <FlatList

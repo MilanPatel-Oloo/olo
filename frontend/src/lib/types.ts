@@ -1,25 +1,42 @@
-// Domain types — used by both mock adapter and (future) Supabase adapter.
+// Domain types shared by the screens and the Supabase layer (liveApi.ts).
 
 export type UUID = string;
 
+// Hindi/Gujarati versions of an English text. The English text stays in its
+// own field; a missing translation falls back to it (see src/lib/localize.ts).
+export type Translations = { hi?: string; gu?: string };
+
+// Admin-defined spec field for a category (stored in categories.filter_fields).
+// Drives the Post Ad form, search/category filters and the listing Details
+// block. `key` is the customFields key on listings, so it never changes once
+// a field exists.
 export type FilterField = {
   key: string;
   label: string;
-  type: "text" | "dropdown" | "number";
-  options?: string[];
-  allowCustom?: boolean;
+  labelI18n?: Translations;
+  type: "text" | "dropdown" | "number" | "boolean";
+  options?: string[];      // dropdown only — English values, stored on listings
+  optionsI18n?: Record<string, Translations>; // option value → its translations
+  allowCustom?: boolean;   // dropdown only — adds a "Custom" free-text chip
+  unit?: string;           // number only, e.g. "km", "km/l"
+  required?: boolean;      // must be filled when posting an ad
+  filterable?: boolean;    // shown as a filter on search + category pages
 };
 
 export type Category = {
   id: string;
   slug: string;
   name: string;
+  nameI18n?: Translations;
   icon: string; // Ionicons name
   color: string; // background tint
   order: number;
-  subcategories: { id: string; name: string }[];
+  isActive?: boolean; // false = hidden from users; missing = active
+  subcategories: Subcategory[];
   filterFields: FilterField[];
 };
+
+export type Subcategory = { id: string; name: string; nameI18n?: Translations };
 
 export type Profile = {
   id: UUID;
@@ -48,6 +65,9 @@ export type Listing = {
   subcategoryId?: string;
   title: string;
   description: string;
+  // Machine translations of title/description, filled by the translate-listing
+  // edge function. Has every language except the one the seller wrote in.
+  translations?: ListingTranslations;
   price: number;
   currency: string;
   condition: "new" | "used";
@@ -68,6 +88,8 @@ export type Listing = {
   // Listings without a featuredOrder fall back to newest-first ordering.
   featuredOrder?: number;
 };
+
+export type ListingTranslations = Partial<Record<"en" | "hi" | "gu", { title?: string; description?: string }>>;
 
 export type Chat = {
   id: UUID;
@@ -106,12 +128,14 @@ export type Verification = {
   selfieUrl: string;
   status: "pending" | "approved" | "rejected";
   submittedAt: string;
+  reviewedBy?: UUID;
+  reviewedAt?: string;
 };
 
 export type Notification = {
   id: UUID;
   userId: UUID;
-  type: "message" | "view_milestone" | "expiring" | "verification" | "report_update";
+  type: "message" | "new_listing" | "view_milestone" | "expiring" | "verification" | "report_update";
   title: string;
   body: string;
   relatedId?: string;
@@ -126,8 +150,21 @@ export type Admin = {
   id: UUID;
   name: string;
   email: string;
-  passwordHash: string; // plain in mock — Supabase Auth handles hashing in prod
   role: "superadmin" | "moderator";
+  createdAt: string;
+};
+
+// Public report about a trader/company (who may not be an app user), keyed
+// by GST number — complaints (payment delays, bad work…) or good experiences.
+// Who filed a report is never sent to other users, only whether it's yours.
+export type TraderReport = {
+  id: UUID;
+  isMine: boolean; // filed by the signed-in user (they may delete it)
+  companyName: string;
+  gstNumber: string; // normalized: uppercase, no spaces
+  rating: number; // 1..5
+  tags: string[]; // ids from TRADER_TAGS
+  description: string;
   createdAt: string;
 };
 
@@ -167,6 +204,7 @@ export type PromoBanner = {
   id: UUID;
   imageUrl: string;
   title?: string;
+  titleI18n?: Translations;
   // Where tapping the banner should take the user.
   linkType: "listing" | "category" | "external" | "none";
   linkTarget?: string; // listingId, categoryId, or an external URL, depending on linkType

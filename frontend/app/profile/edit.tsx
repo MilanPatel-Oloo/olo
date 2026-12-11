@@ -1,16 +1,21 @@
 // Edit profile.
 
 import React, { useState } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, TouchableOpacity, View, Image } from "react-native";
+import { StyleSheet, TouchableOpacity, View, Image } from "react-native";
 import { useRouter } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import * as ImagePicker from "expo-image-picker";
+import { compressPhoto, PHOTO_PRESETS } from "@/src/lib/imageCompress";
 import { profilesApi } from "@/src/lib/api";
+import { formatPhone } from "@/src/lib/authShared";
+import type { Profile } from "@/src/lib/types";
 import { useAuth } from "@/src/lib/authContext";
 import { AppText } from "@/src/components/AppText";
 import { Button, Header, ScreenContainer } from "@/src/components/ui";
+import { KeyboardAwareScrollView, KeyboardAwareTextInput } from "@/src/components/KeyboardAwareScrollView";
 import { useToast } from "@/src/components/Toast";
-import { colors, fonts, radius, space } from "@/src/theme/tokens";
+import { goBack } from "@/src/lib/navigation";
+import { colors, fonts, radius } from "@/src/theme/tokens";
 
 export default function EditProfile() {
   const router = useRouter();
@@ -19,28 +24,40 @@ export default function EditProfile() {
 
   const [name, setName] = useState(user?.name ?? "");
   const [city, setCity] = useState(user?.city ?? "");
-  const [email, setEmail] = useState(user?.email ?? "");
-  const [phone, setPhone] = useState(user?.phone ?? "");
   const [photoUrl, setPhotoUrl] = useState(user?.photoUrl);
   const [saving, setSaving] = useState(false);
 
   const pickPhoto = async () => {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) { show("Photo permission needed", "error"); return; }
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"] as any, quality: 0.6, base64: true, allowsEditing: true, aspect: [1, 1] });
+    // No permission needed: Android's system photo picker (and the document
+    // picker on Android 10) hands over only the chosen photo.
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"] as any, quality: 1, allowsEditing: true, aspect: [1, 1] });
     if (res.canceled) return;
-    const a = res.assets[0];
-    setPhotoUrl(a.base64 ? `data:image/jpeg;base64,${a.base64}` : a.uri);
+    try {
+      setPhotoUrl(await compressPhoto(res.assets[0], PHOTO_PRESETS.avatar));
+    } catch (e: any) {
+      show(e?.message || "Could not read that photo. Please choose another.", "error");
+    }
   };
 
   const save = async () => {
     if (!user) return;
+    const cleanName = name.trim().replace(/\s+/g, " ");
+    if (cleanName.length < 2 || cleanName.length > 40) { show("Username must be 2–40 characters", "error"); return; }
+    // Only send what changed.
+    const patch: Partial<Profile> = {};
+    if (cleanName !== user.name) patch.name = cleanName;
+    if (city.trim() !== user.city) patch.city = city.trim();
+    if (photoUrl !== user.photoUrl) patch.photoUrl = photoUrl;
+    if (!Object.keys(patch).length) { goBack(router); return; }
+
     setSaving(true);
     try {
-      await profilesApi.update(user.id, { name, city, email, phone, photoUrl });
+      await profilesApi.update(user.id, patch);
       await refresh();
       show("Profile updated", "success");
-      router.back();
+      goBack(router);
+    } catch (e: any) {
+      show(e?.message || "Could not save your profile", "error");
     } finally { setSaving(false); }
   };
 
@@ -49,8 +66,7 @@ export default function EditProfile() {
   return (
     <ScreenContainer>
       <Header title="Edit profile" />
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={{ padding: 20 }} keyboardShouldPersistTaps="handled">
+      <KeyboardAwareScrollView contentContainerStyle={{ padding: 20 }}>
           <TouchableOpacity onPress={pickPhoto} style={styles.avatarWrap} testID="edit-avatar">
             {photoUrl ? (
               <Image source={{ uri: photoUrl }} style={styles.avatar} />
@@ -64,14 +80,17 @@ export default function EditProfile() {
             <View style={styles.editBadge}><Ionicons name="camera" size={16} color={colors.background} /></View>
           </TouchableOpacity>
 
-          <Field label="Full name" value={name} onChangeText={setName} testID="edit-name" />
+          <Field label="Username" value={name} onChangeText={setName} maxLength={40} testID="edit-name" />
           <Field label="City" value={city} onChangeText={setCity} testID="edit-city" />
-          <Field label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" testID="edit-email" />
-          <Field label="Phone" value={phone} onChangeText={setPhone} keyboardType="phone-pad" testID="edit-phone" />
+          {/* Email and mobile are the login — changing them here wouldn't change how you log in. */}
+          <Field label="Email" value={user.email ?? ""} editable={false} style={[styles.input, styles.readOnly]} testID="edit-email" />
+          <Field label="Mobile number" value={formatPhone(user.phone)} editable={false} style={[styles.input, styles.readOnly]} testID="edit-phone" />
+          <AppText variant="caption" color={colors.muted} style={{ marginTop: 6 }}>
+            Email and mobile number are used to log in and can&apos;t be changed here.
+          </AppText>
 
           <Button title="Save changes" onPress={save} loading={saving} fullWidth size="lg" style={{ marginTop: 24 }} testID="edit-save" />
-        </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardAwareScrollView>
     </ScreenContainer>
   );
 }
@@ -80,7 +99,7 @@ function Field({ label, testID, ...rest }: any) {
   return (
     <View style={{ marginTop: 16 }}>
       <AppText variant="caption" style={{ marginBottom: 6 }}>{label}</AppText>
-      <TextInput testID={testID} placeholderTextColor={colors.muted} style={styles.input} {...rest} />
+      <KeyboardAwareTextInput testID={testID} placeholderTextColor={colors.muted} style={styles.input} {...rest} />
     </View>
   );
 }
@@ -94,6 +113,7 @@ const styles = StyleSheet.create({
     alignItems: "center", justifyContent: "center",
     borderWidth: 3, borderColor: colors.background,
   },
+  readOnly: { backgroundColor: colors.background, color: colors.muted },
   input: {
     height: 48, paddingHorizontal: 14, borderRadius: radius.md,
     backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,

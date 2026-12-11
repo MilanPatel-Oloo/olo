@@ -1,18 +1,21 @@
 // Entry gate: check onboarding + auth state, then route.
 
 import { useEffect } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { Image, StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 import { storage } from "@/src/utils/storage";
 import { useAuth } from "@/src/lib/authContext";
 import { AppText } from "@/src/components/AppText";
-import { colors, fonts } from "@/src/theme/tokens";
+import { Loader } from "@/src/components/Loader";
+import { useAppFonts } from "@/src/theme/fonts";
+import { colors } from "@/src/theme/tokens";
 
 const ONBOARDED_KEY = "oloo.onboarded";
 
 export default function Index() {
   const router = useRouter();
   const { user, loading } = useAuth();
+  const { ready: fontsReady } = useAppFonts();
 
   useEffect(() => {
     if (loading) return;
@@ -32,16 +35,21 @@ export default function Index() {
 
   return (
     <View style={styles.splash} testID="splash-screen">
-      <View style={styles.logoRow}>
-        <AppText style={styles.brand}>Oloo</AppText>
-        <View style={styles.plus}>
-          <AppText style={styles.plusText}>+</AppText>
-        </View>
+      {/* Same image, size and centre as the native splash (app.json:
+          splash-image.png at imageWidth 200 on white), so the hand-off
+          doesn't jump. */}
+      <Image source={require("@/assets/images/splash-image.png")} style={styles.logo} />
+      <View style={styles.below}>
+        {/* This screen mounts while the fonts are still downloading. Text sized
+            for the fallback font gets clipped on Android once the wider real
+            font applies, so it waits for the fonts. */}
+        {fontsReady && (
+          <AppText variant="caption" color={colors.muted}>
+            Buy. Sell. Nearby.
+          </AppText>
+        )}
+        <Loader compact color={colors.primary} style={{ marginTop: 20 }} />
       </View>
-      <AppText variant="caption" color={colors.background} style={{ marginTop: 12, opacity: 0.65 }}>
-        Buy. Sell. Nearby.
-      </AppText>
-      <ActivityIndicator color={colors.secondary} style={{ marginTop: 32 }} />
     </View>
   );
 }
@@ -49,25 +57,12 @@ export default function Index() {
 const styles = StyleSheet.create({
   splash: {
     flex: 1,
-    backgroundColor: colors.primaryDark,
+    backgroundColor: "#FFFFFF",
     alignItems: "center",
     justifyContent: "center",
   },
-  logoRow: { flexDirection: "row", alignItems: "center", gap: 4 },
-  brand: {
-    fontFamily: fonts.display,
-    fontSize: 64,
-    color: colors.secondary,
-    letterSpacing: -2,
-  },
-  plus: {
-    width: 42, height: 42, borderRadius: 21,
-    backgroundColor: colors.secondary,
-    alignItems: "center", justifyContent: "center",
-    marginLeft: 4, marginTop: 6,
-  },
-  plusText: {
-    fontFamily: fonts.display,
-    fontSize: 34, color: colors.primaryDark, lineHeight: 38,
-  },
+  logo: { width: 200, height: 200 },
+  // Below the centred logo (its artwork ends ~70dp under the centre), without
+  // pushing it off centre.
+  below: { position: "absolute", top: "50%", marginTop: 80, alignItems: "center" },
 });

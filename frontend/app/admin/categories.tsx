@@ -1,39 +1,60 @@
-// Admin: manage categories (toggle active + rename subcategories via prompt).
+// Admin: category list — create new categories, open one to edit its fields,
+// and toggle active / hidden.
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useState } from "react";
 import { FlatList, StyleSheet, TouchableOpacity, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { useFocusEffect, useRouter } from "expo-router";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { adminApi, categoriesApi } from "@/src/lib/api";
 import type { Category } from "@/src/lib/types";
 import { AppText } from "@/src/components/AppText";
-import { Header, ScreenContainer } from "@/src/components/ui";
+import { Button, Header, LoadError, ScreenContainer } from "@/src/components/ui";
+import { Loader } from "@/src/components/Loader";
 import { useToast } from "@/src/components/Toast";
 import { colors, radius, space } from "@/src/theme/tokens";
+import { useLoad } from "@/src/hooks/useLoad";
 
 export default function AdminCategories() {
+  const router = useRouter();
   const { show } = useToast();
   const [cats, setCats] = useState<Category[]>([]);
 
-  const load = useCallback(async () => setCats(await categoriesApi.list()), []);
-  useEffect(() => { load(); }, [load]);
+  const load = useCallback(async () => setCats(await categoriesApi.list({ includeHidden: true })), []);
+  const { reload, loadError, loading } = useLoad(load);
+  // Reload on focus so changes made in the editor show up on return.
+  useFocusEffect(useCallback(() => { reload(); }, [reload]));
 
   const toggle = async (id: string) => {
     await adminApi.toggleCategoryActive(id);
     show("Category updated", "success");
-    load();
+    reload();
   };
 
   return (
     <ScreenContainer>
       <Header title="Categories" />
+      {loadError && <LoadError onRetry={reload} />}
       <FlatList
         data={cats}
         keyExtractor={(c) => c.id}
         contentContainerStyle={{ padding: 12, gap: 10 }}
+        ListEmptyComponent={loading ? <Loader /> : undefined}
+        ListHeaderComponent={
+          <Button
+            title="New category" icon="add" fullWidth
+            onPress={() => router.push({ pathname: "/admin/category/[id]", params: { id: "new" } })}
+            testID="admin-cat-new"
+          />
+        }
         renderItem={({ item }) => {
-          const active = (item as any).isActive !== false;
+          const active = item.isActive !== false;
           return (
-            <View style={styles.card}>
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() => router.push({ pathname: "/admin/category/[id]", params: { id: item.id } })}
+              style={styles.card}
+              testID={`admin-cat-${item.id}`}
+            >
               <View style={styles.row}>
                 <View style={[styles.icon, { backgroundColor: item.color }]}>
                   <Ionicons name={item.icon as any} size={20} color={colors.primary} />
@@ -41,7 +62,7 @@ export default function AdminCategories() {
                 <View style={{ flex: 1 }}>
                   <AppText variant="bodyMed">{item.name}</AppText>
                   <AppText variant="caption" color={colors.muted}>
-                    {item.subcategories.length} subcategories · {item.filterFields.length} filter fields
+                    {item.subcategories.length} subcategories · {item.filterFields.length} fields
                   </AppText>
                 </View>
                 <TouchableOpacity
@@ -53,15 +74,18 @@ export default function AdminCategories() {
                     {active ? "ACTIVE" : "HIDDEN"}
                   </AppText>
                 </TouchableOpacity>
+                <Ionicons name="chevron-forward" size={18} color={colors.muted} />
               </View>
-              <View style={styles.subs}>
-                {item.subcategories.map((s) => (
-                  <View key={s.id} style={styles.subChip}>
-                    <AppText variant="caption">{s.name}</AppText>
-                  </View>
-                ))}
-              </View>
-            </View>
+              {item.filterFields.length > 0 && (
+                <View style={styles.subs}>
+                  {item.filterFields.map((f) => (
+                    <View key={f.key} style={styles.subChip}>
+                      <AppText variant="caption">{f.label}</AppText>
+                    </View>
+                  ))}
+                </View>
+              )}
+            </TouchableOpacity>
           );
         }}
       />

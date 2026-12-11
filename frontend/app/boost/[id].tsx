@@ -2,13 +2,16 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { ScrollView, StyleSheet, TouchableOpacity, View } from "react-native";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
+import { BOOST_ENABLED } from "@/src/lib/features";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { boostsApi, listingsApi } from "@/src/lib/api";
+import { useLocalize } from "@/src/lib/localize";
 import { useAuth } from "@/src/lib/authContext";
 import type { Boost, Listing } from "@/src/lib/types";
 import { AppText } from "@/src/components/AppText";
-import { Button, Header, ScreenContainer } from "@/src/components/ui";
+import { Button, Header, LoadErrorScreen, LoaderScreen, ScreenContainer } from "@/src/components/ui";
+import { useLoad } from "@/src/hooks/useLoad";
 import { PriceTag } from "@/src/components/PriceTag";
 import { useToast } from "@/src/components/Toast";
 import { colors, fonts, radius, shadow, space } from "@/src/theme/tokens";
@@ -19,7 +22,8 @@ const PLAN_DETAILS: { id: Boost["plan"]; label: string; days: number; price: num
   { id: "14d", label: "Max Reach", days: 14, price: 7, perks: ["Featured 2 weeks", "Top of category", "5x avg visibility"] },
 ];
 
-export default function BoostScreen() {
+function BoostScreen() {
+  const loc = useLocalize();
   const router = useRouter();
   const { user } = useAuth();
   const { show } = useToast();
@@ -29,10 +33,9 @@ export default function BoostScreen() {
   const [step, setStep] = useState<"choose" | "pay" | "done">("choose");
   const [processing, setProcessing] = useState(false);
 
-  useEffect(() => {
-    if (!id) return;
-    listingsApi.get(id).then(setListing);
-  }, [id]);
+  const load = useCallback(async () => { if (id) setListing(await listingsApi.get(id)); }, [id]);
+  const { reload, loadError, loading } = useLoad(load, id ?? "");
+  useEffect(() => { reload(); }, [reload]);
 
   const chosen = PLAN_DETAILS.find((p) => p.id === plan)!;
 
@@ -48,7 +51,11 @@ export default function BoostScreen() {
     }, 1500);
   }, [listing, plan, user, show]);
 
-  if (!listing) return null;
+  if (!listing) {
+    return loading && !loadError
+      ? <LoaderScreen title="Boost this ad" />
+      : <LoadErrorScreen title="Boost this ad" onRetry={reload} />;
+  }
 
   return (
     <ScreenContainer>
@@ -57,7 +64,7 @@ export default function BoostScreen() {
         {/* Listing preview */}
         <View style={styles.listingCard}>
           <View style={{ flex: 1 }}>
-            <AppText variant="bodyMed" numberOfLines={2}>{listing.title}</AppText>
+            <AppText variant="bodyMed" numberOfLines={2}>{loc.listingTitle(listing)}</AppText>
             <View style={{ marginTop: 6, alignSelf: "flex-start" }}>
               <PriceTag price={listing.price} size="sm" />
             </View>
@@ -121,7 +128,7 @@ export default function BoostScreen() {
             <AppText variant="title">Confirm payment</AppText>
             <View style={styles.receipt}>
               <ReceiptRow label="Plan" value={`${chosen.label} · ${chosen.days} days`} />
-              <ReceiptRow label="Listing" value={listing.title} />
+              <ReceiptRow label="Listing" value={loc.listingTitle(listing)} />
               <View style={styles.divider} />
               <ReceiptRow label="Total" value={`$${chosen.price}.00`} big />
             </View>
@@ -180,6 +187,12 @@ function ReceiptRow({ label, value, big }: { label: string; value: string; big?:
       <AppText variant={big ? "title" : "bodyMed"} numberOfLines={1} style={{ maxWidth: "60%", textAlign: "right" }}>{value}</AppText>
     </View>
   );
+}
+
+// Release builds: Boost is hidden (no real payments yet) — a direct link lands on My listings.
+export default function BoostRoute() {
+  if (!BOOST_ENABLED) return <Redirect href="/my-listings" />;
+  return <BoostScreen />;
 }
 
 const styles = StyleSheet.create({

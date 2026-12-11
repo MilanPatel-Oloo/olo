@@ -1,68 +1,134 @@
-// Chat thread — realtime messages via mockDb pub/sub (matches Supabase Realtime API shape).
+// Chat thread — realtime messages via Supabase Realtime.
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-  FlatList, Image, KeyboardAvoidingView, Platform, StyleSheet, TextInput, TouchableOpacity, View,
+  FlatList, Image, Platform, StyleSheet, TextInput, TouchableOpacity, View,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
-import { chatsApi, listingsApi, messagesApi, profilesApi, blockedApi, reportsApi } from "@/src/lib/api";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { chatsApi, listingsApi, messagesApi, profilesApi, blockedApi } from "@/src/lib/api";
+import { useLocalize } from "@/src/lib/localize";
 import { useAuth } from "@/src/lib/authContext";
 import type { Chat, Listing, Message, Profile } from "@/src/lib/types";
 import { AppText } from "@/src/components/AppText";
-import { Header, ScreenContainer, useBottomPad } from "@/src/components/ui";
+import { LoadError, ScreenContainer, useBottomPad } from "@/src/components/ui";
+import { Loader } from "@/src/components/Loader";
 import { PriceTag } from "@/src/components/PriceTag";
 import { VerifiedStamp } from "@/src/components/VerifiedStamp";
 import { useToast } from "@/src/components/Toast";
-import { colors, fonts, radius, space } from "@/src/theme/tokens";
+import { goBack } from "@/src/lib/navigation";
+import { colors, fonts, radius } from "@/src/theme/tokens";
+import { useLoad } from "@/src/hooks/useLoad";
+import { useKeyboardHeight } from "@/src/hooks/useKeyboardHeight";
+import { useCachedState } from "@/src/hooks/useCachedState";
+
+type Thread = { chat: Chat; other: Profile | null; listing: Listing | null };
+
+// A message on screen before the server has confirmed it. The server's own copy
+// replaces it once it's saved.
+type ChatMessage = Message & { localStatus?: "sending" | "failed" };
+
+const MESSAGES_KEPT_OFFLINE = 50;
+
+// Unsent text is kept so a failed message isn't lost. A message still sending is
+// left out, because it may already be on the server by the next visit.
+const messagesToSave = (messages: ChatMessage[]) =>
+  messages.filter((m) => m.localStatus !== "sending").slice(-MESSAGES_KEPT_OFFLINE);
 
 export default function ChatThread() {
+  const loc = useLocalize();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user } = useAuth();
   const { show } = useToast();
-  const listRef = useRef<FlatList<Message>>(null);
+  const listRef = useRef<FlatList<ChatMessage>>(null);
   const bottomPad = useBottomPad(0);
+  const keyboardHeight = useKeyboardHeight();
+  // Keeps the input bar above the keyboard, or above the navigation bar when it's closed.
+  const inputBarPad = Platform.OS === "ios" ? Math.max(bottomPad, keyboardHeight) : bottomPad + keyboardHeight;
 
-  const [chat, setChat] = useState<Chat | null>(null);
-  const [other, setOther] = useState<Profile | null>(null);
-  const [listing, setListing] = useState<Listing | null>(null);
-  const [messages, setMessages] = useState<Message[]>([]);
+  const userId = user?.id;
+  const cacheKey = id && userId ? `${userId}:${id}` : null;
+  const [thread, setThread] = useCachedState<Thread | null>(cacheKey && `chat:${cacheKey}`, null);
+  const [messages, setMessages, messagesReady] = useCachedState<ChatMessage[]>(
+    cacheKey && `messages:${cacheKey}`, [], messagesToSave,
+  );
+  const [missing, setMissing] = useState(false);
   const [text, setText] = useState("");
   const [menu, setMenu] = useState(false);
+  const { other, listing } = thread ?? { other: null, listing: null };
 
   const load = useCallback(async () => {
-    if (!id || !user) return;
-    const c = await chatsApi.get(id);
-    if (!c) return;
-    setChat(c);
-    const otherId = c.participants.find((p) => p !== user.id);
-    const [o, l, msgs] = await Promise.all([
+    if (!id || !userId) return;
+    const [c, msgs] = await Promise.all([chatsApi.get(id), messagesApi.listForChat(id)]);
+    if (!c) {
+      setThread(null); setMessages([]); setMissing(true);
+      return;
+    }
+    setMissing(false);
+    // Messages show first; the name and listing card fill in behind them.
+    setMessages((prev) => [...msgs, ...prev.filter((m) => m.localStatus)]);
+    chatsApi.markRead(c.id, userId);
+    const otherId = c.participants.find((p) => p !== userId);
+    const [o, l] = await Promise.all([
       otherId ? profilesApi.get(otherId) : Promise.resolve(null),
       listingsApi.get(c.listingId),
-      messagesApi.listForChat(c.id),
     ]);
-    setOther(o); setListing(l); setMessages(msgs);
-    await chatsApi.markRead(c.id, user.id);
-  }, [id, user]);
+    setThread({ chat: c, other: o, listing: l });
+  }, [id, userId, setThread, setMessages]);
+  const { reload, loadError } = useLoad(load);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { reload(); }, [reload]);
 
   useEffect(() => {
     if (!id) return;
     const unsub = messagesApi.subscribeToChat(id, (m) => {
-      setMessages((prev) => [...prev, m]);
+      setMessages((prev) => {
+        if (prev.some((x) => x.id === m.id)) return prev;
+        // Our own message coming back takes over the bubble already on screen.
+        const waiting = m.senderId === userId
+          ? prev.findIndex((x) => x.localStatus === "sending" && x.text === m.text)
+          : -1;
+        if (waiting < 0) return [...prev, m];
+        const next = [...prev];
+        next[waiting] = m;
+        return next;
+      });
       requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
-      if (user) chatsApi.markRead(id, user.id);
+      if (userId && m.senderId !== userId) chatsApi.markRead(id, userId);
     });
     return unsub;
-  }, [id, user]);
+  }, [id, userId, setMessages]);
 
-  const send = async () => {
-    if (!user || !chat || !text.trim()) return;
+  const deliver = async (localId: string, body: string) => {
+    if (!id || !userId) return;
+    try {
+      const saved = await messagesApi.send(id, userId, body);
+      setMessages((prev) => (prev.some((m) => m.id === saved.id)
+        ? prev.filter((m) => m.id !== localId)
+        : prev.map((m) => (m.id === localId ? saved : m))));
+    } catch (e: any) {
+      if (__DEV__) console.warn("[chat] send failed", e?.message ?? e);
+      setMessages((prev) => prev.map((m) => (m.id === localId ? { ...m, localStatus: "failed" } : m)));
+    }
+  };
+
+  // The message shows at once; saving it carries on behind.
+  const send = () => {
     const body = text.trim();
+    if (!id || !userId || !body) return;
+    const localId = `local-${Date.now()}-${Math.random()}`;
     setText("");
-    await messagesApi.send(chat.id, user.id, body);
+    setMessages((prev) => [...prev, {
+      id: localId, chatId: id, senderId: userId, text: body,
+      sentAt: new Date().toISOString(), isRead: false, localStatus: "sending",
+    }]);
+    deliver(localId, body);
+  };
+
+  const retry = (m: ChatMessage) => {
+    setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, localStatus: "sending" } : x)));
+    deliver(m.id, m.text);
   };
 
   const block = async () => {
@@ -77,12 +143,12 @@ export default function ChatThread() {
     if (other) router.push({ pathname: "/report", params: { targetType: "user", targetId: other.id } });
   };
 
-  if (!user || !chat) return null;
+  if (!user) return null;
 
   return (
     <ScreenContainer edges={["top"]}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} hitSlop={12} style={styles.backBtn} testID="chat-back">
+        <TouchableOpacity onPress={() => goBack(router)} hitSlop={12} style={styles.backBtn} testID="chat-back">
           <Ionicons name="chevron-back" size={22} color={colors.ink} />
         </TouchableOpacity>
         <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 10 }}>
@@ -130,43 +196,65 @@ export default function ChatThread() {
         <TouchableOpacity onPress={() => router.push(`/listing/${listing.id}`)} style={styles.listingCard} testID="chat-listing-preview">
           <Image source={{ uri: listing.photos[0] }} style={styles.listingImg} />
           <View style={{ flex: 1, gap: 4 }}>
-            <AppText variant="bodyMed" numberOfLines={1}>{listing.title}</AppText>
+            <AppText variant="bodyMed" numberOfLines={1}>{loc.listingTitle(listing)}</AppText>
             <PriceTag price={listing.price} size="sm" />
           </View>
         </TouchableOpacity>
       )}
 
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={0} style={{ flex: 1 }}>
+      <View style={{ flex: 1 }}>
+        {loadError && <LoadError onRetry={reload} />}
         <FlatList
           ref={listRef}
           data={messages}
           keyExtractor={(m) => m.id}
           contentContainerStyle={{ padding: 12, paddingBottom: 12 }}
           onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: false })}
+          // The keyboard shrinks the list: keep the latest message in view.
+          onLayout={() => { if (keyboardHeight > 0) listRef.current?.scrollToEnd({ animated: false }); }}
           renderItem={({ item }) => {
             const mine = item.senderId === user.id;
+            const failed = item.localStatus === "failed";
             return (
-              <View style={[styles.bubbleWrap, { alignSelf: mine ? "flex-end" : "flex-start" }]}>
-                <View style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs]}>
+              <TouchableOpacity
+                disabled={!failed}
+                onPress={() => retry(item)}
+                activeOpacity={0.7}
+                style={[styles.bubbleWrap, { alignSelf: mine ? "flex-end" : "flex-start" }]}
+                testID={failed ? `chat-retry-${item.id}` : undefined}
+              >
+                <View style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs, failed && { opacity: 0.6 }]}>
                   <AppText variant="body" color={mine ? colors.background : colors.ink}>{item.text}</AppText>
                 </View>
-                <AppText variant="caption" style={{ marginTop: 2, textAlign: mine ? "right" : "left" }}>
-                  {new Date(item.sentAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                <AppText
+                  variant="caption"
+                  color={failed ? colors.danger : undefined}
+                  style={{ marginTop: 2, textAlign: mine ? "right" : "left" }}
+                >
+                  {failed
+                    ? "Not sent. Tap to try again"
+                    : item.localStatus === "sending"
+                      ? "Sending…"
+                      : new Date(item.sentAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                 </AppText>
-              </View>
+              </TouchableOpacity>
             );
           }}
           ListEmptyComponent={
-            <View style={{ padding: 32, alignItems: "center" }}>
-              <Ionicons name="chatbubble-ellipses-outline" size={40} color={colors.muted} />
-              <AppText variant="body" color={colors.muted} style={{ marginTop: 8, textAlign: "center" }}>
-                Say hello — messages are end-to-end via realtime.
-              </AppText>
-            </View>
+            !messagesReady && !loadError && !missing ? (
+              <Loader label="Loading messages…" />
+            ) : (
+              <View style={{ padding: 32, alignItems: "center" }}>
+                <Ionicons name="chatbubble-ellipses-outline" size={40} color={colors.muted} />
+                <AppText variant="body" color={colors.muted} style={{ marginTop: 8, textAlign: "center" }}>
+                  {missing ? "This chat is no longer available." : "Say hello to start the conversation."}
+                </AppText>
+              </View>
+            )
           }
         />
 
-        <View style={[styles.inputBar, { paddingBottom: 12 + bottomPad }]}>
+        <View style={[styles.inputBar, { paddingBottom: 12 + inputBarPad }]}>
           <TextInput
             testID="chat-text-input"
             value={text}
@@ -180,7 +268,7 @@ export default function ChatThread() {
             <Ionicons name="paper-plane" size={18} color={text.trim() ? colors.background : colors.muted} />
           </TouchableOpacity>
         </View>
-      </KeyboardAvoidingView>
+      </View>
     </ScreenContainer>
   );
 }

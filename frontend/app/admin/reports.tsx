@@ -3,13 +3,15 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { FlatList, StyleSheet, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { adminApi, listingsApi, profilesApi, reportsApi } from "@/src/lib/api";
 import type { Listing, Profile, Report } from "@/src/lib/types";
 import { AppText } from "@/src/components/AppText";
-import { Button, EmptyState, Header, ScreenContainer } from "@/src/components/ui";
+import { Button, EmptyState, Header, LoadError, ScreenContainer } from "@/src/components/ui";
+import { Loader } from "@/src/components/Loader";
 import { useToast } from "@/src/components/Toast";
 import { colors, fonts, radius, space } from "@/src/theme/tokens";
+import { useLoad } from "@/src/hooks/useLoad";
 
 type Enriched = { report: Report; target: Listing | Profile | null };
 
@@ -27,8 +29,9 @@ export default function AdminReports() {
     }));
     setRows(enriched);
   }, [tab]);
+  const { reload, loadError, loading } = useLoad(load, tab);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { reload(); }, [reload]);
 
   const act = async (report: Report, action: "remove" | "warn" | "dismiss") => {
     const adminId = (await adminApi.current())?.id ?? "";
@@ -48,7 +51,7 @@ export default function AdminReports() {
       }
     }
     await reportsApi.setStatus(report.id, action === "dismiss" ? "dismissed" : "action_taken", adminId);
-    load();
+    reload();
   };
 
   return (
@@ -70,7 +73,10 @@ export default function AdminReports() {
         ))}
       </View>
 
-      {rows.length === 0 ? (
+      {loadError && <LoadError onRetry={reload} />}
+      {loading ? (
+        <Loader />
+      ) : rows.length === 0 ? (
         <EmptyState icon="checkmark-done" title="Queue empty" message="No pending reports right now." />
       ) : (
         <FlatList

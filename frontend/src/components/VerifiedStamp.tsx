@@ -2,7 +2,7 @@
 
 import React from "react";
 import { StyleSheet, View, ViewStyle } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, fonts } from "@/src/theme/tokens";
 import { AppText } from "./AppText";
 

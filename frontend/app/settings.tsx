@@ -3,10 +3,12 @@
 import React, { useState } from "react";
 import { ScrollView, StyleSheet, Switch, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useTranslation } from "react-i18next";
+import * as WebBrowser from "expo-web-browser";
+import { auth } from "@/src/lib/api";
 import { useAuth } from "@/src/lib/authContext";
-import { mockDb } from "@/src/lib/mockDb";
+import { PRIVACY_POLICY_URL, TERMS_URL } from "@/src/lib/constants";
 import { setLanguage, SUPPORTED_LANGUAGES } from "@/src/lib/i18n";
 import { AppText } from "@/src/components/AppText";
 import { Header, ScreenContainer } from "@/src/components/ui";
@@ -17,16 +19,32 @@ export default function Settings() {
   const router = useRouter();
   const { signOut } = useAuth();
   const { show } = useToast();
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [notif, setNotif] = useState(true);
-  const [locSharing, setLocSharing] = useState(true);
   const [changingLang, setChangingLang] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
-  const deleteAccount = async () => {
+  const logout = async () => {
     await signOut();
-    await mockDb.reset();
-    show("Account & local data cleared", "success");
     router.replace("/auth/login");
+  };
+
+  // First tap arms the button, second tap deletes (can't be undone).
+  const deleteAccount = async () => {
+    if (!confirmDelete) { setConfirmDelete(true); return; }
+    setDeleting(true);
+    try {
+      await auth.deleteAccount();
+      await signOut();
+      show(t("settings.deleted"), "success");
+      router.replace("/auth/login");
+    } catch (e: any) {
+      show(e?.message || t("settings.deleteFailed"), "error");
+      setConfirmDelete(false);
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const pickLanguage = async (code: string) => {
@@ -41,18 +59,17 @@ export default function Settings() {
 
   return (
     <ScreenContainer>
-      <Header title="Settings" />
+      <Header title={t("settings.title")} />
       <ScrollView contentContainerStyle={{ padding: 16 }}>
-        <Section title="Preferences">
-          <ToggleRow icon="notifications" label="Push notifications" value={notif} onChange={setNotif} testID="settings-notif" />
-          <ToggleRow icon="location" label="Location sharing" value={locSharing} onChange={setLocSharing} testID="settings-loc" />
+        <Section title={t("settings.preferences")}>
+          <ToggleRow icon="notifications" label={t("settings.pushNotifications")} value={notif} onChange={setNotif} testID="settings-notif" />
         </Section>
 
         {/* Language — simple tappable-row list, no modal needed. Selected
             language shows a checkmark; tapping another calls setLanguage()
             (from src/lib/i18n.ts), which switches i18next's active language
             and persists the choice for next app launch. */}
-        <Section title="Language">
+        <Section title={t("settings.language")}>
           {SUPPORTED_LANGUAGES.map((lang) => (
             <TouchableOpacity
               key={lang.code}
@@ -72,33 +89,44 @@ export default function Settings() {
           ))}
         </Section>
 
-        <Section title="Account">
-          <NavRow icon="create" label="Edit profile" onPress={() => router.push("/profile/edit")} testID="settings-edit" />
-          <NavRow icon="shield-checkmark" label="Get verified" onPress={() => router.push("/profile/verify")} testID="settings-verify" />
-          <NavRow icon="ban" label="Blocked users" onPress={() => router.push("/blocked")} testID="settings-blocked" />
+        <Section title={t("settings.account")}>
+          <NavRow icon="create" label={t("settings.editProfile")} onPress={() => router.push("/profile/edit")} testID="settings-edit" />
+          <NavRow icon="shield-checkmark" label={t("settings.getVerified")} onPress={() => router.push("/profile/verify")} testID="settings-verify" />
+          <NavRow icon="ban" label={t("settings.blockedUsers")} onPress={() => router.push("/blocked")} testID="settings-blocked" />
         </Section>
 
-        <Section title="Legal">
-          <NavRow icon="document-text" label="Terms of Service" onPress={() => show("Terms updated Feb 2026", "info")} testID="settings-terms" />
-          <NavRow icon="lock-closed" label="Privacy Policy" onPress={() => show("Your data stays on device", "info")} testID="settings-privacy" />
-          <NavRow icon="help-circle" label="Help & FAQ" onPress={() => router.push("/help")} testID="settings-help" />
+        <Section title={t("settings.legal")}>
+          <NavRow icon="document-text" label={t("settings.terms")} onPress={() => WebBrowser.openBrowserAsync(TERMS_URL)} testID="settings-terms" />
+          <NavRow icon="lock-closed" label={t("settings.privacy")} onPress={() => WebBrowser.openBrowserAsync(PRIVACY_POLICY_URL)} testID="settings-privacy" />
+          <NavRow icon="help-circle" label={t("settings.helpFaq")} onPress={() => router.push("/help")} testID="settings-help" />
         </Section>
 
         <View style={styles.dangerZone}>
-          <AppText variant="caption" color={colors.danger} style={{ marginBottom: 8 }}>DANGER ZONE</AppText>
-          <TouchableOpacity onPress={signOut} style={[styles.dangerRow, { borderColor: colors.border }]} testID="settings-logout">
+          <AppText variant="caption" color={colors.danger} style={{ marginBottom: 8 }}>{t("settings.dangerZone").toUpperCase()}</AppText>
+          <TouchableOpacity onPress={logout} style={[styles.dangerRow, { borderColor: colors.border }]} testID="settings-logout">
             <Ionicons name="log-out" size={18} color={colors.ink} />
-            <AppText variant="bodyMed" style={{ flex: 1 }}>Log out</AppText>
+            <AppText variant="bodyMed" style={{ flex: 1 }}>{t("settings.logout")}</AppText>
             <Ionicons name="chevron-forward" size={18} color={colors.muted} />
           </TouchableOpacity>
-          <TouchableOpacity onPress={deleteAccount} style={[styles.dangerRow, { borderColor: colors.danger }]} testID="settings-delete">
-            <Ionicons name="trash" size={18} color={colors.danger} />
-            <AppText variant="bodyMed" color={colors.danger} style={{ flex: 1 }}>Delete account</AppText>
+          <TouchableOpacity
+            onPress={deleteAccount} disabled={deleting}
+            style={[styles.dangerRow, { borderColor: colors.danger }, confirmDelete && { backgroundColor: colors.danger }]}
+            testID="settings-delete"
+          >
+            <Ionicons name="trash" size={18} color={confirmDelete ? colors.background : colors.danger} />
+            <AppText variant="bodyMed" color={confirmDelete ? colors.background : colors.danger} style={{ flex: 1 }}>
+              {deleting ? t("settings.deleting") : confirmDelete ? t("settings.tapAgainDelete") : t("settings.deleteAccount")}
+            </AppText>
           </TouchableOpacity>
+          {confirmDelete && !deleting && (
+            <AppText variant="caption" color={colors.muted} style={{ marginTop: 4 }}>
+              {t("settings.deleteWarning")}
+            </AppText>
+          )}
         </View>
 
         <AppText variant="caption" style={{ textAlign: "center", marginTop: 24 }}>
-          Oloo+ v1.0.0 · com.oloo.marketplace
+          Olo v1.0.0 · com.olo.marketplace
         </AppText>
       </ScrollView>
     </ScreenContainer>

@@ -1,5 +1,5 @@
-// Design tokens for Oloo+
-// Follows the palette specified in problem_statement + design_guidelines.json.
+// Design tokens for Olo
+// Follows the Olo brand palette.
 
 export const colors = {
   primary: "#182B4D",

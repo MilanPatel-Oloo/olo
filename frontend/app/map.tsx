@@ -5,25 +5,32 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, StyleSheet, TextInput, TouchableOpacity, View, FlatList } from "react-native";
 import { useRouter } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { WebView } from "react-native-webview";
 import { listingsApi } from "@/src/lib/api";
+import { useLocalize } from "@/src/lib/localize";
 import type { Listing } from "@/src/lib/types";
 import { AppText } from "@/src/components/AppText";
 import { Header, ScreenContainer } from "@/src/components/ui";
 import { colors, fonts, radius, shadow } from "@/src/theme/tokens";
 import { INDIA_CENTER, searchIndianCities, type IndianCity } from "@/src/lib/indianCities";
 
-function buildLeafletHtml(listings: Listing[], center: { lat: number; lng: number }, zoom: number) {
+function buildLeafletHtml(
+  listings: Listing[], center: { lat: number; lng: number }, zoom: number, titleOf: (l: Listing) => string,
+) {
   const withCoords = listings.filter((l) => l.lat != null && l.lng != null);
+  // Titles and cities are typed by users and end up inside the map's HTML
+  // (popup and pin), so they are escaped as text.
+  const esc = (s: string) =>
+    s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   const markers = withCoords.map((l) => ({
     id: l.id, lat: l.lat, lng: l.lng,
-    title: l.title.replace(/"/g, ""),
-    // Fixed: was hardcoded "$" — now uses the Rupee symbol to match the
-    // rest of the app.
-    price: `₹${l.price}`,
-    city: l.city.replace(/"/g, ""),
+    title: esc(titleOf(l)),
+    price: esc(`₹${l.price}`),
+    city: esc(l.city ?? ""),
   }));
+  // "<" is written as < so no value can close the <script> tag early.
+  const markersJson = JSON.stringify(markers).replace(/</g, "\\u003c");
 
   return `<!DOCTYPE html>
 <html>
@@ -47,7 +54,7 @@ function buildLeafletHtml(listings: Listing[], center: { lat: number; lng: numbe
     attribution: '&copy; OpenStreetMap',
     maxZoom: 19,
   }).addTo(map);
-  const markers = ${JSON.stringify(markers)};
+  const markers = ${markersJson};
   const group = L.featureGroup();
   markers.forEach(m => {
     const icon = L.divIcon({ html: '<div class="pin">'+m.price+'</div>', className:'', iconSize:[60,26], iconAnchor:[30,26] });
@@ -75,13 +82,14 @@ function buildLeafletHtml(listings: Listing[], center: { lat: number; lng: numbe
 }
 
 export default function MapScreen() {
+  const loc = useLocalize();
   const router = useRouter();
   const [listings, setListings] = useState<Listing[]>([]);
   const [mapCenter, setMapCenter] = useState(INDIA_CENTER);
   const [mapZoom, setMapZoom] = useState(5);
   const [searchQuery, setSearchQuery] = useState("");
   const [showResults, setShowResults] = useState(false);
-  const webRef = useRef<WebView | null>(null);
+  const webRef = useRef<React.ComponentRef<typeof WebView> | null>(null);
 
   useEffect(() => { listingsApi.list({ sort: "newest" }).then(setListings); }, []);
 
@@ -102,8 +110,8 @@ export default function MapScreen() {
   // (WebView) than trying to message an already-mounted map instance —
   // costs a brief reload flash, worth it for the reliability.
   const html = useMemo(
-    () => buildLeafletHtml(listings, mapCenter, mapZoom),
-    [listings, mapCenter, mapZoom],
+    () => buildLeafletHtml(listings, mapCenter, mapZoom, loc.listingTitle),
+    [listings, mapCenter, mapZoom, loc],
   );
 
   const handlePin = useCallback((id: string) => {

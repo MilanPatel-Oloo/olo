@@ -1,41 +1,49 @@
 // Chat inbox — list of ongoing chats for current user.
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback } from "react";
 import { FlatList, Image, StyleSheet, TouchableOpacity, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { chatsApi, listingsApi, profilesApi } from "@/src/lib/api";
+import { useLocalize } from "@/src/lib/localize";
 import { useAuth } from "@/src/lib/authContext";
 import type { Chat, Listing, Profile } from "@/src/lib/types";
 import { AppText } from "@/src/components/AppText";
-import { EmptyState } from "@/src/components/ui";
+import { EmptyState, LoadError } from "@/src/components/ui";
+import { Loader } from "@/src/components/Loader";
 import { colors, fonts, radius, shadow, space } from "@/src/theme/tokens";
+import { useLoad } from "@/src/hooks/useLoad";
+import { useCachedState } from "@/src/hooks/useCachedState";
 
 type Row = { chat: Chat; other: Profile | null; listing: Listing | null };
 
 export default function ChatsInbox() {
+  const loc = useLocalize();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
-  const [rows, setRows] = useState<Row[]>([]);
+  const userId = user?.id;
+  const [rows, setRows, ready] = useCachedState<Row[]>(userId ? `inbox:${userId}` : null, []);
 
+  // One request each for all the people and listings, not one per chat.
   const load = useCallback(async () => {
-    if (!user) return;
-    const list = await chatsApi.listForUser(user.id);
-    const enriched: Row[] = await Promise.all(list.map(async (chat) => {
-      const otherId = chat.participants.find((p) => p !== user.id);
-      const [other, listing] = await Promise.all([
-        otherId ? profilesApi.get(otherId) : Promise.resolve(null),
-        listingsApi.get(chat.listingId),
-      ]);
-      return { chat, other, listing };
-    }));
-    setRows(enriched);
-  }, [user]);
+    if (!userId) return;
+    const list = await chatsApi.listForUser(userId);
+    const otherIdOf = (chat: Chat) => chat.participants.find((p) => p !== userId);
+    const [others, listings] = await Promise.all([
+      profilesApi.getMany([...new Set(list.map(otherIdOf).filter((id): id is string => !!id))]),
+      listingsApi.getMany([...new Set(list.map((chat) => chat.listingId))]),
+    ]);
+    setRows(list.map((chat) => ({
+      chat,
+      other: others.find((p) => p.id === otherIdOf(chat)) ?? null,
+      listing: listings.find((l) => l.id === chat.listingId) ?? null,
+    })));
+  }, [userId, setRows]);
+  const { reload, loadError } = useLoad(load);
 
-  useEffect(() => { load(); }, [load]);
-  useFocusEffect(useCallback(() => { load(); }, [load]));
+  useFocusEffect(useCallback(() => { reload(); }, [reload]));
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }} testID="chats-screen">
@@ -43,7 +51,10 @@ export default function ChatsInbox() {
         <AppText style={styles.title}>Messages</AppText>
       </View>
 
-      {rows.length === 0 ? (
+      {loadError && <LoadError onRetry={reload} />}
+      {!ready && !loadError ? (
+        <Loader label="Loading chats…" />
+      ) : rows.length === 0 ? (
         <EmptyState
           icon="chatbubble-outline"
           title="No conversations yet"
@@ -81,7 +92,7 @@ export default function ChatsInbox() {
                     </AppText>
                   </View>
                   <AppText variant="caption" numberOfLines={1} style={{ marginTop: 2 }}>
-                    {item.listing?.title ?? "Listing"}
+                    {item.listing ? loc.listingTitle(item.listing) : "Listing"}
                   </AppText>
                   <View style={styles.msgLine}>
                     <AppText variant="body" numberOfLines={1} style={{ flex: 1 }} color={colors.muted}>

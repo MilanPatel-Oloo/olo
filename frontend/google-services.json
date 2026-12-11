@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "923674162245",
+    "project_id": "oloo-plus",
+    "storage_bucket": "oloo-plus.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:923674162245:android:03a5c13caac1efdcd4df2c",
+        "android_client_info": {
+          "package_name": "com.olo.marketplace"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCZOYeExVZgBVQHG34Bjn72QhVj4PpAwMU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:923674162245:android:2c0d60ddcc538b3bd4df2c",
+        "android_client_info": {
+          "package_name": "com.oloo.marketplace"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCZOYeExVZgBVQHG34Bjn72QhVj4PpAwMU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

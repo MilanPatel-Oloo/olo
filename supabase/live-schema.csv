@@ -1,0 +1,131 @@
+sec,obj,detail
+1,admins,"id uuid not null, name text, email text, role text default 'moderator'::text not null, created_at timestamptz default now() not null"
+1,banners,"id uuid default gen_random_uuid() not null, image_url text not null, title text, link_type text default 'none'::text not null, link_target text, order int4 default 0 not null, is_active bool default true not null, created_by uuid, created_at timestamptz default now() not null"
+1,blocked_users,"blocker_id uuid not null, blocked_id uuid not null, blocked_at timestamptz default now() not null"
+1,boost_plans,"plan text not null, days int4 not null, price_inr numeric not null"
+1,boosts,"id uuid default gen_random_uuid() not null, listing_id uuid not null, user_id uuid not null, plan text not null, amount_inr numeric not null, status text default 'pending'::text not null, razorpay_order_id text, razorpay_payment_id text, started_at timestamptz, expires_at timestamptz, created_at timestamptz default now() not null"
+1,categories,"id text not null, slug text not null, name text not null, icon text, color text, order int4 default 0 not null, is_active bool default true not null, subcategories jsonb default '[]'::jsonb not null, filter_fields jsonb default '[]'::jsonb not null"
+1,chats,"id uuid default gen_random_uuid() not null, listing_id uuid not null, participants _uuid not null, last_message text default ''::text not null, last_message_at timestamptz default now() not null, unread jsonb default '{}'::jsonb not null"
+1,health,id int4 not null
+1,listings,"id uuid default gen_random_uuid() not null, seller_id uuid not null, category_id text not null, subcategory_id text, title text not null, description text default ''::text not null, price numeric default 0 not null, currency text default 'INR'::text not null, condition text default 'used'::text not null, photos _text default '{}'::text[] not null, city text default ''::text not null, lat float8, lng float8, status text default 'active'::text not null, view_count int4 default 0 not null, favorite_count int4 default 0 not null, chat_count int4 default 0 not null, custom_fields jsonb default '{}'::jsonb not null, is_featured bool default false not null, is_admin_featured bool default false not null, featured_order int4, expires_at timestamptz default (now() + '30 days'::interval) not null, created_at timestamptz default now() not null"
+1,messages,"id uuid default gen_random_uuid() not null, chat_id uuid not null, sender_id uuid not null, text text default ''::text not null, image_url text, is_read bool default false not null, sent_at timestamptz default now() not null"
+1,notifications,"id uuid default gen_random_uuid() not null, user_id uuid not null, type text not null, title text not null, body text default ''::text not null, related_id text, is_read bool default false not null, created_at timestamptz default now() not null"
+1,profile_private,"id uuid not null, phone text, email text, fcm_token text"
+1,profiles,"id uuid not null, name text default 'Oloo+ User'::text not null, city text default ''::text not null, photo_url text, is_verified bool default false not null, verification_status text default 'none'::text not null, rating numeric default 0 not null, rating_count int4 default 0 not null, is_banned bool default false not null, is_suspended_until timestamptz, is_flagged bool default false not null, created_at timestamptz default now() not null"
+1,reports,"id uuid default gen_random_uuid() not null, reported_by uuid not null, target_type text not null, target_id uuid not null, reason text not null, note text, status text default 'pending'::text not null, reviewed_by uuid, reviewed_at timestamptz, created_at timestamptz default now() not null"
+1,reviews,"id uuid default gen_random_uuid() not null, seller_id uuid not null, buyer_id uuid not null, listing_id uuid, rating int4 not null, comment text default ''::text not null, gst_number text, payment_rating int4, behavior_rating int4, created_at timestamptz default now() not null"
+1,saved_listings,"user_id uuid not null, listing_id uuid not null, saved_at timestamptz default now() not null"
+1,verifications,"id uuid default gen_random_uuid() not null, user_id uuid not null, id_photo_url text not null, selfie_url text not null, status text default 'pending'::text not null, reviewed_by uuid, reviewed_at timestamptz, submitted_at timestamptz default now() not null"
+2,admins :: oloo_admins_self,SELECT to authenticated | using: (id = auth.uid()) | check: -
+2,banners :: oloo_banners_admin,ALL to authenticated | using: is_admin() | check: is_admin()
+2,banners :: oloo_banners_read_anon,SELECT to anon | using: is_active | check: -
+2,banners :: oloo_banners_read_auth,SELECT to authenticated | using: (is_active OR is_admin()) | check: -
+2,blocked_users :: oloo_blocked_own,ALL to authenticated | using: (blocker_id = auth.uid()) | check: (blocker_id = auth.uid())
+2,boost_plans :: oloo_boost_plans_read,"SELECT to anon,authenticated | using: true | check: -"
+2,boosts :: oloo_boosts_read,SELECT to authenticated | using: ((user_id = auth.uid()) OR is_admin()) | check: -
+2,categories :: oloo_categories_admin,ALL to authenticated | using: is_admin() | check: is_admin()
+2,categories :: oloo_categories_read,"SELECT to anon,authenticated | using: true | check: -"
+2,chats :: oloo_chats_insert,"INSERT to authenticated | using: - | check: ((participants[1] = auth.uid()) AND (participants[2] <> auth.uid()) AND (participants[2] = ( SELECT listings.seller_id
+   FROM listings
+  WHERE (listings.id = chats.listing_id))) AND is_active_user() AND (NOT is_blocked_with(participants[2])))"
+2,chats :: oloo_chats_read,SELECT to authenticated | using: (auth.uid() = ANY (participants)) | check: -
+2,health :: public read health,SELECT to public | using: true | check: -
+2,listings :: oloo_listings_insert,INSERT to authenticated | using: - | check: ((seller_id = auth.uid()) AND is_active_user())
+2,listings :: oloo_listings_read_anon,"SELECT to anon | using: (status <> ALL (ARRAY['draft'::text, 'removed'::text])) | check: -"
+2,listings :: oloo_listings_read_auth,"SELECT to authenticated | using: ((status <> ALL (ARRAY['draft'::text, 'removed'::text])) OR (seller_id = auth.uid()) OR is_admin()) | check: -"
+2,listings :: oloo_listings_update,UPDATE to authenticated | using: ((seller_id = auth.uid()) AND (status <> 'removed'::text)) | check: (seller_id = auth.uid())
+2,messages :: oloo_messages_insert,INSERT to authenticated | using: - | check: ((sender_id = auth.uid()) AND is_chat_participant(chat_id) AND is_active_user() AND (NOT chat_has_block(chat_id)))
+2,messages :: oloo_messages_read,SELECT to authenticated | using: is_chat_participant(chat_id) | check: -
+2,notifications :: oloo_notif_read,SELECT to authenticated | using: (user_id = auth.uid()) | check: -
+2,notifications :: oloo_notif_update,UPDATE to authenticated | using: (user_id = auth.uid()) | check: (user_id = auth.uid())
+2,profile_private :: oloo_pp_read,SELECT to authenticated | using: ((id = auth.uid()) OR is_admin()) | check: -
+2,profile_private :: oloo_pp_update_own,UPDATE to authenticated | using: (id = auth.uid()) | check: (id = auth.uid())
+2,profiles :: oloo_profiles_read,"SELECT to anon,authenticated | using: true | check: -"
+2,profiles :: oloo_profiles_update_own,UPDATE to authenticated | using: (id = auth.uid()) | check: (id = auth.uid())
+2,reports :: oloo_reports_insert,INSERT to authenticated | using: - | check: (reported_by = auth.uid())
+2,reports :: oloo_reports_read,SELECT to authenticated | using: ((reported_by = auth.uid()) OR is_admin()) | check: -
+2,reviews :: oloo_reviews_insert,INSERT to authenticated | using: - | check: ((buyer_id = auth.uid()) AND is_active_user())
+2,reviews :: oloo_reviews_read,"SELECT to anon,authenticated | using: true | check: -"
+2,saved_listings :: oloo_saved_own,ALL to authenticated | using: (user_id = auth.uid()) | check: (user_id = auth.uid())
+2,verifications :: oloo_verif_insert,INSERT to authenticated | using: - | check: (user_id = auth.uid())
+2,verifications :: oloo_verif_read,SELECT to authenticated | using: ((user_id = auth.uid()) OR is_admin()) | check: -
+3,admins,RLS ON
+3,banners,RLS ON
+3,blocked_users,RLS ON
+3,boost_plans,RLS ON
+3,boosts,RLS ON
+3,categories,RLS ON
+3,chats,RLS ON
+3,health,RLS ON
+3,listings,RLS ON
+3,messages,RLS ON
+3,notifications,RLS ON
+3,profile_private,RLS ON
+3,profiles,RLS ON
+3,reports,RLS ON
+3,reviews,RLS ON
+3,saved_listings,RLS ON
+3,verifications,RLS ON
+4,admins,authenticated:SELECT
+4,banners,"anon:SELECT, authenticated:DELETE, authenticated:INSERT, authenticated:SELECT, authenticated:UPDATE"
+4,blocked_users,"authenticated:DELETE, authenticated:INSERT, authenticated:SELECT"
+4,boost_plans,"anon:SELECT, authenticated:SELECT"
+4,boosts,authenticated:SELECT
+4,categories,"anon:SELECT, authenticated:DELETE, authenticated:INSERT, authenticated:SELECT, authenticated:UPDATE"
+4,chats,authenticated:SELECT
+4,health,"anon:DELETE, anon:INSERT, anon:REFERENCES, anon:SELECT, anon:TRIGGER, anon:TRUNCATE, anon:UPDATE, authenticated:DELETE, authenticated:INSERT, authenticated:REFERENCES, authenticated:SELECT, authenticated:TRIGGER, authenticated:TRUNCATE, authenticated:UPDATE"
+4,listings,"anon:SELECT, authenticated:SELECT"
+4,messages,authenticated:SELECT
+4,notifications,authenticated:SELECT
+4,profile_private,authenticated:SELECT
+4,profiles,"anon:SELECT, authenticated:SELECT"
+4,reports,authenticated:SELECT
+4,reviews,"anon:SELECT, authenticated:SELECT"
+4,saved_listings,"authenticated:DELETE, authenticated:INSERT, authenticated:SELECT"
+4,verifications,authenticated:SELECT
+5,admin_dashboard_stats,
+5,admin_remove_listing,p_listing uuid
+5,admin_review_verification,"p_verification uuid, p_approve boolean"
+5,admin_set_listing_featured,"p_listing uuid, p_featured boolean, p_order integer"
+5,admin_set_report_status,"p_report uuid, p_status text"
+5,admin_set_user_banned,"p_user uuid, p_banned boolean"
+5,admin_suspend_user,"p_user uuid, p_days integer"
+5,admin_warn_seller,"p_user uuid, p_message text"
+5,chat_has_block,p_chat uuid
+5,handle_new_user,
+5,increment_view,p_listing uuid
+5,is_active_user,
+5,is_admin,
+5,is_blocked_with,p_other uuid
+5,is_chat_participant,p_chat uuid
+5,mark_chat_read,p_chat uuid
+5,on_boost_change,
+5,on_chat_insert,
+5,on_message_insert,
+5,on_review_insert,
+5,on_saved_change,
+5,on_verification_insert,
+5,refresh_listing_featured,p_listing uuid
+5,run_housekeeping,
+6,boosts :: trg_boost_change,AFTER INSERT EXECUTE FUNCTION on_boost_change()
+6,boosts :: trg_boost_change,AFTER UPDATE EXECUTE FUNCTION on_boost_change()
+6,chats :: trg_chat_insert,AFTER INSERT EXECUTE FUNCTION on_chat_insert()
+6,messages :: trg_message_insert,AFTER INSERT EXECUTE FUNCTION on_message_insert()
+6,reviews :: trg_review_insert,AFTER INSERT EXECUTE FUNCTION on_review_insert()
+6,saved_listings :: trg_saved_change,AFTER INSERT EXECUTE FUNCTION on_saved_change()
+6,saved_listings :: trg_saved_change,AFTER DELETE EXECUTE FUNCTION on_saved_change()
+6,verifications :: trg_verification_insert,AFTER INSERT EXECUTE FUNCTION on_verification_insert()
+7,avatars,public
+7,banners,public
+7,listing-photos,public
+7,verification-docs,private
+8,oloo_lp_delete,DELETE | using: ((bucket_id = 'listing-photos'::text) AND (((storage.foldername(name))[1] = (auth.uid())::text) OR is_admin())) | check: -
+8,oloo_lp_insert,INSERT | using: - | check: ((bucket_id = 'listing-photos'::text) AND (((storage.foldername(name))[1] = (auth.uid())::text) OR is_admin()))
+8,oloo_lp_read,SELECT | using: ((bucket_id = 'listing-photos'::text) AND (((storage.foldername(name))[1] = (auth.uid())::text) OR is_admin())) | check: -
+8,oloo_lp_update,UPDATE | using: ((bucket_id = 'listing-photos'::text) AND (((storage.foldername(name))[1] = (auth.uid())::text) OR is_admin())) | check: -
+8,oloo_vd_delete,DELETE | using: ((bucket_id = 'verification-docs'::text) AND ((storage.foldername(name))[1] = (auth.uid())::text)) | check: -
+8,oloo_vd_insert,INSERT | using: - | check: ((bucket_id = 'verification-docs'::text) AND ((storage.foldername(name))[1] = (auth.uid())::text))
+8,oloo_vd_read,SELECT | using: ((bucket_id = 'verification-docs'::text) AND (((storage.foldername(name))[1] = (auth.uid())::text) OR is_admin())) | check: -
+9,chats,realtime
+9,messages,realtime
+9,notifications,realtime

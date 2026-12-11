@@ -1,17 +1,18 @@
-// Loads the display / body / mono fonts remotely via expo-font.
+// Loads the display / body / mono fonts bundled in assets/fonts. Release builds
+// also embed them natively (see the expo-font plugin in app.json), so text is
+// measured with the right font from the first render; loading here covers Expo Go.
 // Falls through on error so the app still boots (system font tofu-safe).
 
 import * as Font from "expo-font";
 import { useEffect, useState } from "react";
 
-// Fontsource jsdelivr CDN — stable and CORS-friendly for RN Web.
-const FONT_SOURCES: Record<string, string> = {
-  ArchivoBlack: "https://cdn.jsdelivr.net/fontsource/fonts/archivo-black@latest/latin-400-normal.ttf",
-  Inter: "https://cdn.jsdelivr.net/fontsource/fonts/inter@latest/latin-400-normal.ttf",
-  InterMed: "https://cdn.jsdelivr.net/fontsource/fonts/inter@latest/latin-500-normal.ttf",
-  InterBold: "https://cdn.jsdelivr.net/fontsource/fonts/inter@latest/latin-700-normal.ttf",
-  JetBrainsMono: "https://cdn.jsdelivr.net/fontsource/fonts/jetbrains-mono@latest/latin-400-normal.ttf",
-  JetBrainsMonoBold: "https://cdn.jsdelivr.net/fontsource/fonts/jetbrains-mono@latest/latin-700-normal.ttf",
+const FONT_SOURCES = {
+  ArchivoBlack: require("@/assets/fonts/ArchivoBlack.ttf"),
+  Inter: require("@/assets/fonts/Inter.ttf"),
+  InterMed: require("@/assets/fonts/InterMed.ttf"),
+  InterBold: require("@/assets/fonts/InterBold.ttf"),
+  JetBrainsMono: require("@/assets/fonts/JetBrainsMono.ttf"),
+  JetBrainsMonoBold: require("@/assets/fonts/JetBrainsMonoBold.ttf"),
 };
 
 export function useAppFonts() {

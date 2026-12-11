@@ -1,14 +1,16 @@
 // Rate a seller — overall stars + payment/behavior sub-ratings + GST + comment.
 
 import React, { useState } from "react";
-import { KeyboardAvoidingView, Platform, StyleSheet, TextInput, TouchableOpacity, View } from "react-native";
+import { StyleSheet, TouchableOpacity, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { reviewsApi } from "@/src/lib/api";
 import { useAuth } from "@/src/lib/authContext";
 import { AppText } from "@/src/components/AppText";
 import { Button, Header, ScreenContainer } from "@/src/components/ui";
+import { KeyboardAwareScrollView, KeyboardAwareTextInput } from "@/src/components/KeyboardAwareScrollView";
 import { useToast } from "@/src/components/Toast";
+import { goBack } from "@/src/lib/navigation";
 import { colors, fonts, radius, space } from "@/src/theme/tokens";
 
 export default function Rate() {
@@ -38,15 +40,14 @@ export default function Rate() {
         gstNumber: gstNumber.trim() || undefined,
       });
       show("Thanks for the review!", "success");
-      router.back();
+      goBack(router);
     } finally { setSubmitting(false); }
   };
 
   return (
     <ScreenContainer>
       <Header title="Leave a review" />
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
-        <View style={styles.wrap}>
+      <KeyboardAwareScrollView contentContainerStyle={styles.wrap}>
           <View style={styles.hero}>
             <View style={styles.iconWrap}><Ionicons name="star" size={26} color={colors.secondary} /></View>
             <AppText variant="title" style={{ marginTop: 12 }}>How was your experience?</AppText>
@@ -91,7 +92,7 @@ export default function Rate() {
           <AppText variant="caption" style={{ marginTop: 20, marginBottom: 6 }}>
             GST NUMBER (OPTIONAL — helps verify this is a real business transaction)
           </AppText>
-          <TextInput
+          <KeyboardAwareTextInput
             testID="rate-gst"
             value={gstNumber}
             onChangeText={setGstNumber}
@@ -102,7 +103,7 @@ export default function Rate() {
           />
 
           <AppText variant="caption" style={{ marginTop: 20, marginBottom: 6 }}>YOUR COMMENT</AppText>
-          <TextInput
+          <KeyboardAwareTextInput
             testID="rate-comment"
             value={comment} onChangeText={setComment}
             placeholder="Share how the transaction went…"
@@ -118,8 +119,7 @@ export default function Rate() {
             onPress={submit} loading={submitting}
             style={{ marginTop: 24 }}
           />
-        </View>
-      </KeyboardAvoidingView>
+      </KeyboardAwareScrollView>
     </ScreenContainer>
   );
 }
@@ -148,7 +148,7 @@ function StarSubRating({
 }
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, padding: 20 },
+  wrap: { flexGrow: 1, padding: 20 },
   hero: { alignItems: "center" },
   iconWrap: {
     width: 56, height: 56, borderRadius: 28,

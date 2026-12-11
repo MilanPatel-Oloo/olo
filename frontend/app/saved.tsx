@@ -1,13 +1,15 @@
 // Saved / favorites screen.
 
 import React, { useCallback, useState } from "react";
-import { FlatList, StyleSheet, View } from "react-native";
+import { FlatList, View } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { listingsApi, savedApi } from "@/src/lib/api";
 import { useAuth } from "@/src/lib/authContext";
 import type { Listing } from "@/src/lib/types";
-import { EmptyState, Header, ScreenContainer } from "@/src/components/ui";
+import { EmptyState, Header, LoadError, ScreenContainer } from "@/src/components/ui";
+import { Loader } from "@/src/components/Loader";
 import { ListingCard } from "@/src/components/ListingCard";
+import { useLoad } from "@/src/hooks/useLoad";
 
 export default function Saved() {
   const { user } = useAuth();
@@ -22,13 +24,17 @@ export default function Saved() {
     const all = await Promise.all(ids.map((id) => listingsApi.get(id)));
     setItems(all.filter(Boolean) as Listing[]);
   }, [user]);
+  const { reload, loadError, loading } = useLoad(load);
 
-  useFocusEffect(useCallback(() => { load(); }, [load]));
+  useFocusEffect(useCallback(() => { reload(); }, [reload]));
 
   return (
     <ScreenContainer>
       <Header title="Saved ads" />
-      {items.length === 0 ? (
+      {loadError && <LoadError onRetry={reload} />}
+      {loading ? (
+        <Loader />
+      ) : items.length === 0 ? (
         <EmptyState icon="heart-outline" title="No saved ads" message="Tap the heart on any listing to save it." />
       ) : (
         <FlatList
@@ -46,7 +52,7 @@ export default function Saved() {
                 onToggleSave={async () => {
                   if (!user) return;
                   await savedApi.toggle(user.id, item.id);
-                  load();
+                  reload();
                 }}
               />
             </View>

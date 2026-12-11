@@ -1,15 +1,21 @@
 // Admin: manage home screen promo banners (add, toggle active, reorder, remove).
 
 import React, { useCallback, useEffect, useState } from "react";
-import { FlatList, Image, StyleSheet, TextInput, TouchableOpacity, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { FlatList, Image, StyleSheet, TouchableOpacity, View } from "react-native";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import * as ImagePicker from "expo-image-picker";
 import { bannersApi } from "@/src/lib/api";
-import { useAuth } from "@/src/lib/authContext";
-import type { PromoBanner } from "@/src/lib/types";
+import { compressPhoto, PHOTO_PRESETS } from "@/src/lib/imageCompress";
+import type { PromoBanner, Translations } from "@/src/lib/types";
+import { cleanTranslations } from "@/src/lib/localize";
+import { TranslationInputs } from "@/src/components/TranslationInputs";
 import { AppText } from "@/src/components/AppText";
-import { Button, ChipRow, Header, ScreenContainer } from "@/src/components/ui";
+import { Button, ChipRow, Header, LoadError, ScreenContainer } from "@/src/components/ui";
+import { Loader } from "@/src/components/Loader";
 import { useToast } from "@/src/components/Toast";
 import { colors, fonts, radius, space } from "@/src/theme/tokens";
+import { useLoad } from "@/src/hooks/useLoad";
+import { KeyboardAwareScrollView, KeyboardAwareTextInput } from "@/src/components/KeyboardAwareScrollView";
 
 const LINK_TYPES = [
   { id: "listing", label: "Listing" },
@@ -23,38 +29,59 @@ export default function AdminBanners() {
   const [banners, setBanners] = useState<PromoBanner[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [picking, setPicking] = useState(false);
 
   // New banner form state
   const [imageUrl, setImageUrl] = useState("");
   const [title, setTitle] = useState("");
+  const [titleI18n, setTitleI18n] = useState<Translations>({});
   const [linkType, setLinkType] = useState<typeof LINK_TYPES[number]["id"]>("none");
   const [linkTarget, setLinkTarget] = useState("");
   const [order, setOrder] = useState("");
 
   const load = useCallback(async () => setBanners(await bannersApi.listAll()), []);
-  useEffect(() => { load(); }, [load]);
+  const { reload, loadError, loading } = useLoad(load);
+  useEffect(() => { reload(); }, [reload]);
+
+  const pickImage = async () => {
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"] as any,
+      allowsEditing: true,
+      aspect: [16, 7], // same shape as the home carousel slide
+      quality: 1, // compressPhoto does the (single) compression
+    });
+    if (res.canceled || !res.assets?.[0]) return;
+    setPicking(true);
+    try {
+      setImageUrl(await compressPhoto(res.assets[0], PHOTO_PRESETS.banner));
+    } catch (e: any) {
+      show(e?.message || "Could not read that photo. Please choose another.", "error");
+    } finally {
+      setPicking(false);
+    }
+  };
 
   const resetForm = () => {
-    setImageUrl(""); setTitle(""); setLinkType("none"); setLinkTarget(""); setOrder("");
+    setImageUrl(""); setTitle(""); setTitleI18n({}); setLinkType("none"); setLinkTarget(""); setOrder("");
   };
 
   const submit = async () => {
-    if (!imageUrl.trim()) { show("Image URL is required", "error"); return; }
+    if (!imageUrl.trim()) { show("Choose a photo or paste an image URL", "error"); return; }
     setSaving(true);
     try {
       await bannersApi.create({
         imageUrl: imageUrl.trim(),
         title: title.trim() || undefined,
+        titleI18n: title.trim() ? cleanTranslations(titleI18n) : undefined,
         linkType,
         linkTarget: linkType === "none" ? undefined : linkTarget.trim() || undefined,
         order: order.trim() ? Number(order) : banners.length + 1,
         isActive: true,
-        createdBy: "admin-1", // TODO: replace with the currently logged-in admin's id once real admin auth context is wired here
       });
       show("Banner added", "success");
       resetForm();
       setShowForm(false);
-      load();
+      reload();
     } catch (e: any) {
       show(e?.message || "Failed to add banner", "error");
     } finally {
@@ -65,39 +92,57 @@ export default function AdminBanners() {
   const toggle = async (id: string) => {
     await bannersApi.toggleActive(id);
     show("Banner updated", "success");
-    load();
+    reload();
   };
 
   const remove = async (id: string) => {
     await bannersApi.remove(id);
     show("Banner removed", "success");
-    load();
+    reload();
   };
 
   return (
     <ScreenContainer>
       <Header title="Manage Banners" />
 
-      <View style={{ padding: 16 }}>
+      {/* While adding a banner the form takes the whole screen, so every field can be scrolled to. */}
+      <KeyboardAwareScrollView
+        style={showForm ? { flex: 1 } : { flexGrow: 0 }}
+        contentContainerStyle={{ padding: 16 }}
+        scrollEnabled={showForm}
+      >
         {!showForm ? (
           <Button title="Add Banner" icon="add" onPress={() => setShowForm(true)} testID="banner-add-open" />
         ) : (
           <View style={styles.form}>
             <AppText variant="title">New Banner</AppText>
 
-            <Label text="Image URL" />
-            <TextInput
+            <Label text="Banner image (wide, about 16:7)" />
+            {!!imageUrl && (
+              <Image source={{ uri: imageUrl }} style={styles.preview} testID="banner-image-preview" />
+            )}
+            <Button
+              title={picking ? "Preparing photo…" : imageUrl ? "Change photo" : "Choose from gallery"}
+              icon="image-outline"
+              variant="outline"
+              loading={picking}
+              onPress={pickImage}
+              testID="banner-pick-image"
+            />
+
+            <Label text="…or paste an image URL" />
+            <KeyboardAwareTextInput
               testID="banner-image-url"
-              value={imageUrl}
+              value={imageUrl.startsWith("data:") ? "" : imageUrl}
               onChangeText={setImageUrl}
-              placeholder="https://…"
+              placeholder={imageUrl.startsWith("data:") ? "Using the photo picked above" : "https://…"}
               placeholderTextColor={colors.muted}
               style={styles.textInput}
               autoCapitalize="none"
             />
 
             <Label text="Title (optional)" />
-            <TextInput
+            <KeyboardAwareTextInput
               testID="banner-title"
               value={title}
               onChangeText={setTitle}
@@ -105,6 +150,7 @@ export default function AdminBanners() {
               placeholderTextColor={colors.muted}
               style={styles.textInput}
             />
+            <TranslationInputs value={titleI18n} onChange={setTitleI18n} testID="banner-title" />
 
             <Label text="Tapping this banner opens…" />
             <ChipRow
@@ -124,7 +170,7 @@ export default function AdminBanners() {
                     "Full URL (https://…)"
                   }
                 />
-                <TextInput
+                <KeyboardAwareTextInput
                   testID="banner-link-target"
                   value={linkTarget}
                   onChangeText={setLinkTarget}
@@ -141,7 +187,7 @@ export default function AdminBanners() {
             )}
 
             <Label text="Display order (lower shows first)" />
-            <TextInput
+            <KeyboardAwareTextInput
               testID="banner-order"
               value={order}
               onChangeText={(v) => setOrder(v.replace(/[^0-9]/g, ""))}
@@ -170,17 +216,18 @@ export default function AdminBanners() {
             </View>
           </View>
         )}
-      </View>
+      </KeyboardAwareScrollView>
 
-      <FlatList
+      {loadError && <LoadError onRetry={reload} />}
+      {!showForm && <FlatList
         data={banners}
         keyExtractor={(b) => b.id}
         contentContainerStyle={{ padding: 12, paddingTop: 0, gap: 10 }}
-        ListEmptyComponent={
+        ListEmptyComponent={loading ? <Loader /> : (
           <AppText variant="body" color={colors.muted} style={{ padding: 16, textAlign: "center" }}>
             No banners yet. Add one above to start the home screen carousel.
           </AppText>
-        }
+        )}
         renderItem={({ item }) => (
           <View style={styles.card}>
             <Image source={{ uri: item.imageUrl }} style={styles.thumb} />
@@ -210,7 +257,7 @@ export default function AdminBanners() {
             </View>
           </View>
         )}
-      />
+      />}
     </ScreenContainer>
   );
 }
@@ -233,6 +280,10 @@ const styles = StyleSheet.create({
     flexDirection: "row", gap: 12,
     padding: space.md, backgroundColor: colors.surface,
     borderRadius: radius.md, borderWidth: 1, borderColor: colors.border,
+  },
+  preview: {
+    width: "100%", aspectRatio: 16 / 7, borderRadius: radius.md,
+    backgroundColor: colors.primaryTint, marginBottom: 10,
   },
   thumb: { width: 72, height: 48, borderRadius: radius.sm, backgroundColor: colors.primaryTint },
   toggle: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill, flexDirection: "row", alignItems: "center", justifyContent: "center" },

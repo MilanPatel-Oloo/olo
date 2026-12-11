@@ -2,27 +2,31 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  Dimensions, FlatList, Image, ScrollView, StyleSheet, TouchableOpacity, View,
+  Dimensions, FlatList, Image, Linking, ScrollView, StyleSheet, TouchableOpacity, View,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   categoriesApi, chatsApi, listingsApi, profilesApi, savedApi,
 } from "@/src/lib/api";
+import { normalizePhone } from "@/src/lib/authShared";
 import { useAuth } from "@/src/lib/authContext";
+import { useLocalize } from "@/src/lib/localize";
 import type { Category, Listing, Profile } from "@/src/lib/types";
 import { AppText } from "@/src/components/AppText";
-import { Button, useBottomPad } from "@/src/components/ui";
+import { Button, EmptyState, Header, LoadErrorScreen, LoaderScreen, ScreenContainer, useBottomPad } from "@/src/components/ui";
 import { PriceTag } from "@/src/components/PriceTag";
 import { VerifiedStamp } from "@/src/components/VerifiedStamp";
 import { ListingCard } from "@/src/components/ListingCard";
 import { useToast } from "@/src/components/Toast";
+import { goBack } from "@/src/lib/navigation";
+import { formatFieldValue } from "@/src/lib/categoryFields";
 import { colors, fonts, radius, shadow, space } from "@/src/theme/tokens";
-
-const { width } = Dimensions.get("window");
+import { useLoad } from "@/src/hooks/useLoad";
 
 export default function ListingDetail() {
+  const loc = useLocalize();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const bottomPad = useBottomPad(96);
@@ -35,6 +39,9 @@ export default function ListingDetail() {
   const [category, setCategory] = useState<Category | null>(null);
   const [similar, setSimilar] = useState<Listing[]>([]);
   const [imgIdx, setImgIdx] = useState(0);
+  // The carousel's real width — on desktop web the app sits in a narrow
+  // column, so the window width would make every photo huge and cropped.
+  const [width, setWidth] = useState(Dimensions.get("window").width);
   const [saved, setSaved] = useState(false);
 
   const load = useCallback(async () => {
@@ -53,8 +60,9 @@ export default function ListingDetail() {
     setSimilar(sim);
     if (user) setSaved(await savedApi.isSaved(user.id, l.id));
   }, [id, user]);
+  const { reload, loadError, loading } = useLoad(load, id ?? "");
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { reload(); }, [reload]);
 
   const toggleSave = async () => {
     if (!user) { router.push("/auth/login"); return; }
@@ -68,17 +76,56 @@ export default function ListingDetail() {
     if (!user) { router.push("/auth/login"); return; }
     if (!listing) return;
     if (user.id === listing.sellerId) { show("You can't chat with yourself", "info"); return; }
-    const chat = await chatsApi.getOrCreate(listing.id, user.id, listing.sellerId);
-    router.push(`/chat/${chat.id}`);
+    try {
+      const chat = await chatsApi.getOrCreate(listing.id, user.id, listing.sellerId);
+      router.push(`/chat/${chat.id}`);
+    } catch (e: any) {
+      show(e?.message || "Could not start chat", "error");
+    }
   };
 
-  if (!listing) return null;
+  // Opens the phone's dialer with the seller's number.
+  const callSeller = async () => {
+    if (!user) { router.push("/auth/login"); return; }
+    if (!listing) return;
+    if (user.id === listing.sellerId) { show("This is your own ad", "info"); return; }
+    try {
+      const phone = await listingsApi.sellerPhone(listing.id);
+      if (!phone) { show("The seller's number isn't available. Try chat instead.", "info"); return; }
+      await Linking.openURL(`tel:${normalizePhone(phone)}`);
+    } catch (e: any) {
+      show(e?.message || "Could not open the dialer", "error");
+    }
+  };
+
+  if (!listing) {
+    if (loadError) return <LoadErrorScreen onRetry={reload} />;
+    if (loading) return <LoaderScreen />;
+    return (
+      <ScreenContainer>
+        <Header />
+        <EmptyState icon="alert-circle-outline" title="Ad not available" message="It may have been sold or removed." />
+      </ScreenContainer>
+    );
+  }
+
+  // Category fields first (admin order, labels + units), then any leftover
+  // values whose field was since removed from the category.
+  const fieldDefs = category?.filterFields ?? [];
+  const specs = [
+    ...fieldDefs.map((f) => ({
+      key: f.key, label: loc.field(f), value: formatFieldValue(f, listing.customFields[f.key], (v) => loc.option(f, v)),
+    })),
+    ...Object.entries(listing.customFields)
+      .filter(([k]) => !fieldDefs.some((f) => f.key === k))
+      .map(([k, v]) => ({ key: k, label: k, value: formatFieldValue(undefined, v) })),
+  ].filter((s) => s.value);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }} testID="listing-detail">
       {/* Floating back + heart + share */}
       <View style={[styles.floatTop, { top: insets.top + 8 }]}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.circleBtn} testID="header-back">
+        <TouchableOpacity onPress={() => goBack(router)} style={styles.circleBtn} testID="header-back">
           <Ionicons name="chevron-back" size={20} color={colors.ink} />
         </TouchableOpacity>
         <View style={{ flexDirection: "row", gap: 8 }}>
@@ -97,13 +144,14 @@ export default function ListingDetail() {
 
       <ScrollView contentContainerStyle={{ paddingBottom: bottomPad }}>
         {/* Photo carousel */}
-        <View>
+        <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
           <FlatList
             data={listing.photos}
             horizontal
             pagingEnabled
             showsHorizontalScrollIndicator={false}
             keyExtractor={(u, i) => `${i}-${u}`}
+            extraData={width}
             onMomentumScrollEnd={(e) => setImgIdx(Math.round(e.nativeEvent.contentOffset.x / width))}
             renderItem={({ item }) => <Image source={{ uri: item }} style={{ width, height: width * 0.9 }} />}
           />
@@ -119,7 +167,7 @@ export default function ListingDetail() {
 
         {/* Title + meta */}
         <View style={{ padding: 20 }}>
-          <AppText variant="displaySmall">{listing.title}</AppText>
+          <AppText variant="displaySmall">{loc.listingTitle(listing)}</AppText>
           <View style={styles.metaRow}>
             <View style={styles.metaChip}>
               <Ionicons name="location" size={12} color={colors.muted} />
@@ -127,7 +175,7 @@ export default function ListingDetail() {
             </View>
             <View style={styles.metaChip}>
               <Ionicons name="pricetag" size={12} color={colors.muted} />
-              <AppText variant="caption">{category?.name}</AppText>
+              <AppText variant="caption">{category ? loc.category(category) : ""}</AppText>
             </View>
             <View style={styles.metaChip}>
               <Ionicons name="time" size={12} color={colors.muted} />
@@ -144,18 +192,18 @@ export default function ListingDetail() {
 
           <AppText variant="title" style={{ marginTop: 24 }}>Description</AppText>
           <AppText variant="body" color={colors.muted} style={{ marginTop: 8, lineHeight: 22 }}>
-            {listing.description}
+            {loc.listingDescription(listing)}
           </AppText>
 
           {/* Custom fields */}
-          {Object.keys(listing.customFields).length > 0 && (
+          {specs.length > 0 && (
             <>
               <AppText variant="title" style={{ marginTop: 24 }}>Details</AppText>
               <View style={styles.attrGrid}>
-                {Object.entries(listing.customFields).map(([k, v]) => (
-                  <View key={k} style={styles.attrCell}>
-                    <AppText variant="caption" style={{ textTransform: "uppercase" }}>{k}</AppText>
-                    <AppText variant="bodyMed" style={{ marginTop: 2 }}>{v}</AppText>
+                {specs.map((s) => (
+                  <View key={s.key} style={styles.attrCell}>
+                    <AppText variant="caption" style={{ textTransform: "uppercase" }}>{s.label}</AppText>
+                    <AppText variant="bodyMed" style={{ marginTop: 2 }}>{s.value}</AppText>
                   </View>
                 ))}
               </View>
@@ -212,7 +260,7 @@ export default function ListingDetail() {
       {/* Sticky bottom CTA */}
       <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, 12) }]}>
         <TouchableOpacity
-          onPress={() => seller && show(`Call ${seller.phone}`, "info")}
+          onPress={callSeller}
           style={styles.callBtn}
           testID="detail-call"
         >

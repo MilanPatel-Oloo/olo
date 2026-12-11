@@ -1,42 +1,43 @@
 {
   "expo": {
-    "name": "Oloo+",
+    "name": "Olo",
     "slug": "oloo-plus",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "olooplus",
     "userInterfaceStyle": "light",
-    "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.oloo.marketplace",
+      "bundleIdentifier": "com.olo.marketplace",
       "infoPlist": {
-        "NSCameraUsageDescription": "Take photos of your listing items",
-        "NSPhotoLibraryUsageDescription": "Choose photos for your listings",
-        "NSLocationWhenInUseUsageDescription": "Show listings and buyers near you"
+        "NSPhotoLibraryUsageDescription": "Choose photos for your listings"
       }
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
-        "backgroundColor": "#0E1930"
+        "backgroundColor": "#FFFFFF"
       },
-      "edgeToEdgeEnabled": true,
-      "package": "com.oloo.marketplace",
+      "package": "com.olo.marketplace",
+      "allowBackup": false,
+      "googleServicesFile": "./google-services.json",
       "permissions": [
+        "android.permission.POST_NOTIFICATIONS"
+      ],
+      "blockedPermissions": [
         "android.permission.CAMERA",
-        "android.permission.READ_EXTERNAL_STORAGE",
-        "android.permission.WRITE_EXTERNAL_STORAGE",
-        "android.permission.ACCESS_FINE_LOCATION",
-        "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.RECORD_AUDIO",
-        "android.permission.CAMERA",
-        "android.permission.READ_EXTERNAL_STORAGE",
-        "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.ACCESS_COARSE_LOCATION",
-        "android.permission.RECORD_AUDIO"
+        "android.permission.ACCESS_BACKGROUND_LOCATION",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.READ_MEDIA_AUDIO",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+        "android.permission.SYSTEM_ALERT_WINDOW"
       ]
     },
     "web": {
@@ -52,20 +53,48 @@
           "image": "./assets/images/splash-image.png",
           "imageWidth": 200,
           "resizeMode": "contain",
-          "backgroundColor": "#0E1930"
+          "backgroundColor": "#FFFFFF"
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "Choose photos for your Oloo+ listings",
-          "cameraPermission": "Take photos of your listing items"
+          "photosPermission": "Choose photos for your Olo listings",
+          "cameraPermission": false,
+          "microphonePermission": false
         }
       ],
       [
-        "expo-location",
+        "expo-notifications",
         {
-          "locationAlwaysAndWhenInUsePermission": "Show listings and buyers near you"
+          "icon": "./assets/images/notification-icon.png",
+          "color": "#0E1930"
+        }
+      ],
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./assets/fonts/ArchivoBlack.ttf",
+            "./assets/fonts/Inter.ttf",
+            "./assets/fonts/InterMed.ttf",
+            "./assets/fonts/InterBold.ttf",
+            "./assets/fonts/JetBrainsMono.ttf",
+            "./assets/fonts/JetBrainsMonoBold.ttf"
+          ]
+        }
+      ],
+      "expo-secure-store",
+      "expo-status-bar",
+      "expo-web-browser",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableMinifyInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true,
+            "buildArchs": ["armeabi-v7a", "arm64-v8a"]
+          }
         }
       ]
     ],
@@ -73,16 +102,21 @@
       "typedRoutes": true
     },
     "extra": {
-      "router": {},
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
       "eas": {
-        "projectId": "a3e26514-f275-4b06-ad85-e692798379f1"
+        "projectId": "b6cb179d-6eef-4769-9e9a-09be7991b1df"
       }
     },
     "runtimeVersion": {
-     "policy": "sdkVersion"
-   },
+      "policy": "sdkVersion"
+    },
     "updates": {
-      "url": "https://u.expo.dev/a3e26514-f275-4b06-ad85-e692798379f1"
-    }
+      "url": "https://u.expo.dev/b6cb179d-6eef-4769-9e9a-09be7991b1df"
+    },
+    "owner": "milanpatel1212"
   }
 }

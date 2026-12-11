@@ -1,16 +1,19 @@
-// Admin: all listings — search + remove + feature/rank.
+// Admin: all listings — search + remove / restore / delete forever + feature/rank.
 
 import React, { useCallback, useEffect, useState } from "react";
 import { FlatList, StyleSheet, TextInput, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { adminApi, listingsApi } from "@/src/lib/api";
 import type { Listing } from "@/src/lib/types";
 import { AppText } from "@/src/components/AppText";
-import { Button, ChipRow, Header, ScreenContainer } from "@/src/components/ui";
+import { Button, ChipRow, Header, LoadError, ScreenContainer } from "@/src/components/ui";
+import { Loader } from "@/src/components/Loader";
 import { useToast } from "@/src/components/Toast";
 import { ListingCard } from "@/src/components/ListingCard";
 import { colors, fonts, radius } from "@/src/theme/tokens";
+import { useLoad } from "@/src/hooks/useLoad";
+import { useKeyboardHeight } from "@/src/hooks/useKeyboardHeight";
 
 const STATUS_TABS = [
   { id: "all", label: "All" },
@@ -22,6 +25,7 @@ const STATUS_TABS = [
 export default function AdminListings() {
   const router = useRouter();
   const { show } = useToast();
+  const keyboardHeight = useKeyboardHeight();
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("all");
   const [items, setItems] = useState<Listing[]>([]);
@@ -32,13 +36,53 @@ export default function AdminListings() {
   const load = useCallback(async () => {
     setItems(await adminApi.listAllListings(q, status));
   }, [q, status]);
+  const { reload, loadError, loading } = useLoad(load, status);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { reload(); }, [reload]);
 
-  const remove = async (id: string) => {
-    await adminApi.removeListing(id);
-    show("Listing removed", "success");
-    load();
+  // Listings posted before auto-translation existed have none; translate a
+  // batch at a time (the free translation API has a daily limit).
+  const [translating, setTranslating] = useState(false);
+  const translateOld = async () => {
+    setTranslating(true);
+    try {
+      const { translated, remaining } = await adminApi.translateMissingListings();
+      show(
+        remaining > 0 ? `Translated ${translated}. ${remaining} left — tap again.` : `Translated ${translated}. All done.`,
+        "success",
+      );
+      reload();
+    } catch (e: any) {
+      show(e?.message || "Could not translate listings", "error");
+    } finally {
+      setTranslating(false);
+    }
+  };
+
+  // Which listing has an action running, and which one is waiting for its
+  // delete to be confirmed by a second tap (works on web too, unlike Alert).
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  const run = async (id: string, action: () => Promise<void>, done: string) => {
+    setBusyId(id);
+    try {
+      await action();
+      show(done, "success");
+      reload();
+    } catch (e: any) {
+      show(e?.message || "Something went wrong", "error");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const remove = (id: string) => run(id, () => adminApi.removeListing(id), "Listing removed. Find it under Removed to restore it.");
+  const restore = (id: string) => run(id, () => adminApi.restoreListing(id), "Listing restored");
+  const deleteForever = (id: string) => {
+    if (confirmDeleteId !== id) { setConfirmDeleteId(id); return; }
+    setConfirmDeleteId(null);
+    run(id, () => adminApi.deleteListing(id), "Listing deleted permanently");
   };
 
   const toggleFeatured = async (item: Listing) => {
@@ -53,7 +97,7 @@ export default function AdminListings() {
       await listingsApi.setFeatured(item.id, true, maxOrder + 1);
       show("Marked as featured", "success");
     }
-    load();
+    reload();
   };
 
   const commitOrder = async (item: Listing) => {
@@ -63,12 +107,20 @@ export default function AdminListings() {
     if (!raw.trim() || isNaN(n)) { show("Enter a valid number", "error"); return; }
     await listingsApi.setFeatured(item.id, true, n);
     setOrderDrafts((d) => { const next = { ...d }; delete next[item.id]; return next; });
-    load();
+    reload();
   };
 
   return (
     <ScreenContainer>
-      <Header title="All listings" />
+      <Header
+        title="All listings"
+        right={
+          <Button
+            title="Translate old" size="sm" variant="outline" icon="language"
+            loading={translating} onPress={translateOld} testID="admin-translate-old"
+          />
+        }
+      />
       <View style={styles.search}>
         <Ionicons name="search" size={16} color={colors.muted} />
         <TextInput
@@ -85,13 +137,15 @@ export default function AdminListings() {
       </View>
       <ChipRow items={STATUS_TABS} selected={status} onSelect={setStatus} testIDPrefix="admin-list-status" />
 
+      {loadError && <LoadError onRetry={reload} />}
       <FlatList
-        data={items}
+        data={loading ? [] : items}
         keyExtractor={(l) => l.id}
-        contentContainerStyle={{ padding: 12, gap: 10 }}
-        ListEmptyComponent={
+        contentContainerStyle={{ padding: 12, paddingBottom: 12 + keyboardHeight, gap: 10 }}
+        keyboardShouldPersistTaps="handled"
+        ListEmptyComponent={loading ? <Loader /> : (
           <AppText variant="caption" style={{ textAlign: "center", padding: 24 }}>No listings match.</AppText>
-        }
+        )}
         renderItem={({ item }) => (
           <View style={styles.row}>
             <ListingCard listing={item} variant="row" onPress={() => router.push(`/listing/${item.id}`)} />
@@ -101,8 +155,34 @@ export default function AdminListings() {
                   {item.status}
                 </AppText>
               </View>
-              <Button size="sm" variant="danger" title="Remove" icon="trash" onPress={() => remove(item.id)} testID={`admin-remove-${item.id}`} />
+              <View style={styles.actionButtons}>
+                {item.status === "removed" ? (
+                  <Button
+                    size="sm" variant="outline" title="Restore" icon="refresh"
+                    disabled={busyId === item.id} onPress={() => restore(item.id)}
+                    testID={`admin-restore-${item.id}`}
+                  />
+                ) : (
+                  <Button
+                    size="sm" variant="outline" title="Remove" icon="eye-off-outline"
+                    disabled={busyId === item.id} onPress={() => remove(item.id)}
+                    testID={`admin-remove-${item.id}`}
+                  />
+                )}
+                <Button
+                  size="sm" variant="danger" icon="trash"
+                  title={confirmDeleteId === item.id ? "Tap to confirm" : "Delete"}
+                  loading={busyId === item.id}
+                  onPress={() => deleteForever(item.id)}
+                  testID={`admin-delete-${item.id}`}
+                />
+              </View>
             </View>
+            {confirmDeleteId === item.id && (
+              <AppText variant="caption" color={colors.danger}>
+                Deletes this ad permanently, with its chats and saves. This can&apos;t be undone.
+              </AppText>
+            )}
 
             {/* Feature + home-page ranking controls. Featured listings show
                 on Home's "Featured near you" row and get sorted ahead of
@@ -156,7 +236,9 @@ const styles = StyleSheet.create({
     padding: 10, gap: 8,
     backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border,
   },
-  actionRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  // Wraps on narrow phones when "Tap to confirm" makes the delete button wider.
+  actionRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  actionButtons: { flexDirection: "row", alignItems: "center", gap: 8 },
   statusPill: {
     paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill,
     backgroundColor: colors.primaryTint,

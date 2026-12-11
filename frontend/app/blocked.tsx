@@ -1,16 +1,17 @@
 // Blocked users list.
 
-import React, { useCallback, useEffect, useState } from "react";
-import { FlatList, StyleSheet, TouchableOpacity, View, Image } from "react-native";
+import React, { useCallback, useState } from "react";
+import { FlatList, StyleSheet, View, Image } from "react-native";
 import { useFocusEffect } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
 import { blockedApi, profilesApi } from "@/src/lib/api";
 import { useAuth } from "@/src/lib/authContext";
 import type { Profile } from "@/src/lib/types";
 import { AppText } from "@/src/components/AppText";
-import { Button, EmptyState, Header, ScreenContainer } from "@/src/components/ui";
+import { Button, EmptyState, Header, LoadError, ScreenContainer } from "@/src/components/ui";
+import { Loader } from "@/src/components/Loader";
 import { useToast } from "@/src/components/Toast";
 import { colors, fonts, radius } from "@/src/theme/tokens";
+import { useLoad } from "@/src/hooks/useLoad";
 
 export default function Blocked() {
   const { user } = useAuth();
@@ -23,20 +24,24 @@ export default function Blocked() {
     const profs = await Promise.all(list.map((b) => profilesApi.get(b.blockedId)));
     setRows(profs.filter(Boolean) as Profile[]);
   }, [user]);
+  const { reload, loadError, loading } = useLoad(load);
 
-  useFocusEffect(useCallback(() => { load(); }, [load]));
+  useFocusEffect(useCallback(() => { reload(); }, [reload]));
 
   const unblock = async (id: string) => {
     if (!user) return;
     await blockedApi.unblock(user.id, id);
     show("Unblocked", "success");
-    load();
+    reload();
   };
 
   return (
     <ScreenContainer>
       <Header title="Blocked users" />
-      {rows.length === 0 ? (
+      {loadError && <LoadError onRetry={reload} />}
+      {loading ? (
+        <Loader />
+      ) : rows.length === 0 ? (
         <EmptyState icon="ban" title="No blocked users" message="Blocked users can't message you or see your listings." />
       ) : (
         <FlatList

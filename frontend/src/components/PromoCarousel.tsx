@@ -9,11 +9,10 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import type { PromoBanner } from "@/src/lib/types";
+import { useLocalize } from "@/src/lib/localize";
 import { AppText } from "./AppText";
-import { colors, radius } from "@/src/theme/tokens";
+import { colors } from "@/src/theme/tokens";
 
-const { width } = Dimensions.get("window");
-const SLIDE_WIDTH = width - 32; // matches the 16px horizontal screen padding used elsewhere
 const AUTO_ROTATE_MS = 5000;
 
 type Props = {
@@ -21,9 +20,13 @@ type Props = {
 };
 
 export function PromoCarousel({ banners }: Props) {
+  const loc = useLocalize();
   const router = useRouter();
   const listRef = useRef<FlatList>(null);
   const [index, setIndex] = useState(0);
+  // Measured from the wrapper (the window width is wrong on desktop web, where
+  // the app sits in a narrow column). Starts at the full window width.
+  const [slideWidth, setSlideWidth] = useState(Dimensions.get("window").width);
   const indexRef = useRef(0); // mirrors `index` so the interval closure always reads the latest value
 
   useEffect(() => { indexRef.current = index; }, [index]);
@@ -39,9 +42,9 @@ export function PromoCarousel({ banners }: Props) {
   }, [banners.length]);
 
   const onMomentumScrollEnd = useCallback((e: any) => {
-    const i = Math.round(e.nativeEvent.contentOffset.x / SLIDE_WIDTH);
+    const i = Math.round(e.nativeEvent.contentOffset.x / slideWidth);
     setIndex(i);
-  }, []);
+  }, [slideWidth]);
 
   const handlePress = (banner: PromoBanner) => {
     switch (banner.linkType) {
@@ -63,7 +66,7 @@ export function PromoCarousel({ banners }: Props) {
   if (banners.length === 0) return null;
 
   return (
-    <View style={styles.wrap}>
+    <View style={styles.wrap} onLayout={(e) => setSlideWidth(e.nativeEvent.layout.width)}>
       <FlatList
         ref={listRef}
         data={banners}
@@ -71,20 +74,21 @@ export function PromoCarousel({ banners }: Props) {
         pagingEnabled
         showsHorizontalScrollIndicator={false}
         keyExtractor={(b) => b.id}
+        extraData={slideWidth}
         onMomentumScrollEnd={onMomentumScrollEnd}
-        getItemLayout={(_, i) => ({ length: SLIDE_WIDTH, offset: SLIDE_WIDTH * i, index: i })}
+        getItemLayout={(_, i) => ({ length: slideWidth, offset: slideWidth * i, index: i })}
         renderItem={({ item }) => (
           <TouchableOpacity
             activeOpacity={item.linkType === "none" ? 1 : 0.9}
             onPress={() => handlePress(item)}
-            style={{ width: SLIDE_WIDTH }}
+            style={{ width: slideWidth }}
             testID={`promo-banner-${item.id}`}
           >
             <Image source={{ uri: item.imageUrl }} style={styles.image} />
-            {item.title && (
+            {!!item.title && (
               <View style={styles.titleOverlay}>
                 <AppText variant="bodyMed" color={colors.background} numberOfLines={1}>
-                  {item.title}
+                  {loc.banner(item)}
                 </AppText>
               </View>
             )}
@@ -109,18 +113,18 @@ export function PromoCarousel({ banners }: Props) {
 }
 
 const styles = StyleSheet.create({
-  wrap: { marginTop: 16, marginHorizontal: 16 },
+  // Edge to edge: the negative margin cancels Home's 12px list padding
+  // (GAP in home.tsx), so the banner uses the full screen width.
+  wrap: { marginTop: 16, marginHorizontal: -12 },
   image: {
     width: "100%",
     aspectRatio: 16 / 7,
-    borderRadius: radius.md,
     backgroundColor: colors.primaryTint,
   },
   titleOverlay: {
     position: "absolute", left: 0, right: 0, bottom: 0,
-    padding: 10,
+    paddingVertical: 10, paddingHorizontal: 16,
     backgroundColor: "rgba(14,25,48,0.55)", // colors.primaryDark at reduced opacity
-    borderBottomLeftRadius: radius.md, borderBottomRightRadius: radius.md,
   },
   dots: {
     flexDirection: "row", justifyContent: "center", gap: 6, marginTop: 8,

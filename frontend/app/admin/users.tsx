@@ -3,33 +3,38 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { FlatList, Image, StyleSheet, TextInput, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { adminApi } from "@/src/lib/api";
 import type { Profile } from "@/src/lib/types";
 import { AppText } from "@/src/components/AppText";
-import { Button, Header, ScreenContainer } from "@/src/components/ui";
+import { Button, Header, LoadError, ScreenContainer } from "@/src/components/ui";
+import { Loader } from "@/src/components/Loader";
 import { VerifiedStamp } from "@/src/components/VerifiedStamp";
 import { useToast } from "@/src/components/Toast";
 import { colors, fonts, radius, space } from "@/src/theme/tokens";
+import { useLoad } from "@/src/hooks/useLoad";
+import { useKeyboardHeight } from "@/src/hooks/useKeyboardHeight";
 
 export default function AdminUsers() {
   const router = useRouter();
   const { show } = useToast();
+  const keyboardHeight = useKeyboardHeight();
   const [q, setQ] = useState("");
   const [users, setUsers] = useState<Profile[]>([]);
 
   const load = useCallback(async () => setUsers(await adminApi.listAllUsers(q)), [q]);
-  useEffect(() => { load(); }, [load]);
+  const { reload, loadError, loading } = useLoad(load);
+  useEffect(() => { reload(); }, [reload]);
 
   const toggleBan = async (u: Profile) => {
     await adminApi.setUserBanned(u.id, !u.isBanned);
     show(u.isBanned ? "Unbanned" : "Banned", "success");
-    load();
+    reload();
   };
   const suspend7 = async (u: Profile) => {
     await adminApi.suspendUser(u.id, 7);
     show("Suspended 7 days", "success");
-    load();
+    reload();
   };
 
   return (
@@ -45,13 +50,15 @@ export default function AdminUsers() {
         />
       </View>
 
+      {loadError && <LoadError onRetry={reload} />}
       <FlatList
         data={users}
         keyExtractor={(u) => u.id}
-        contentContainerStyle={{ padding: 12, gap: 10 }}
-        ListEmptyComponent={
+        contentContainerStyle={{ padding: 12, paddingBottom: 12 + keyboardHeight, gap: 10 }}
+        keyboardShouldPersistTaps="handled"
+        ListEmptyComponent={loading ? <Loader /> : (
           <AppText variant="caption" style={{ textAlign: "center", padding: 24 }}>No users found.</AppText>
-        }
+        )}
         renderItem={({ item }) => (
           <View style={styles.card}>
             <TouchableOpacity

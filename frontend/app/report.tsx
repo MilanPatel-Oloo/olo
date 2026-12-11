@@ -1,14 +1,16 @@
 // Report ad / user — takes params { targetType, targetId }.
 
 import React, { useState } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from "react-native";
+import { StyleSheet, TouchableOpacity, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { reportsApi } from "@/src/lib/api";
 import { useAuth } from "@/src/lib/authContext";
 import { AppText } from "@/src/components/AppText";
 import { Button, Header, ScreenContainer } from "@/src/components/ui";
+import { KeyboardAwareScrollView, KeyboardAwareTextInput } from "@/src/components/KeyboardAwareScrollView";
 import { useToast } from "@/src/components/Toast";
+import { goBack } from "@/src/lib/navigation";
 import { colors, fonts, radius, space } from "@/src/theme/tokens";
 
 const REASONS = [
@@ -43,7 +45,7 @@ export default function Report() {
         note: note || undefined,
       });
       show("Report submitted. Our team will review it.", "success");
-      router.back();
+      goBack(router);
     } finally { setSubmitting(false); }
   };
 
@@ -52,14 +54,13 @@ export default function Report() {
   return (
     <ScreenContainer>
       <Header title={title} />
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={{ padding: 20 }}>
+      <KeyboardAwareScrollView contentContainerStyle={{ padding: 20 }}>
           <View style={styles.hero}>
             <View style={styles.icon}>
               <Ionicons name="flag" size={22} color={colors.danger} />
             </View>
             <AppText variant="body" color={colors.muted} style={{ marginTop: 8 }}>
-              Help keep Oloo+ safe. Reports are anonymous and reviewed within 24 hours.
+              Help keep Olo safe. Reports are anonymous and reviewed within 24 hours.
             </AppText>
           </View>
 
@@ -81,7 +82,7 @@ export default function Report() {
           </View>
 
           <AppText variant="caption" style={{ marginTop: 20, marginBottom: 8 }}>ADDITIONAL DETAILS (OPTIONAL)</AppText>
-          <TextInput
+          <KeyboardAwareTextInput
             testID="report-note"
             value={note} onChangeText={setNote}
             placeholder="Tell us more…"
@@ -96,8 +97,7 @@ export default function Report() {
             style={{ marginTop: 24 }} icon="send"
             testID="report-submit"
           />
-        </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardAwareScrollView>
     </ScreenContainer>
   );
 }

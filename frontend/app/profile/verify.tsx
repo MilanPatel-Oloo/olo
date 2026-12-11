@@ -3,15 +3,17 @@
 import React, { useState } from "react";
 import { Image, Platform, ScrollView, StyleSheet, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import * as ImagePicker from "expo-image-picker";
+import { compressPhoto, PHOTO_PRESETS } from "@/src/lib/imageCompress";
 import { verificationsApi } from "@/src/lib/api";
 import { useAuth } from "@/src/lib/authContext";
 import { AppText } from "@/src/components/AppText";
 import { Button, Header, ScreenContainer } from "@/src/components/ui";
 import { VerifiedStamp } from "@/src/components/VerifiedStamp";
 import { useToast } from "@/src/components/Toast";
-import { colors, fonts, radius, space } from "@/src/theme/tokens";
+import { goBack } from "@/src/lib/navigation";
+import { colors, radius } from "@/src/theme/tokens";
 
 export default function Verify() {
   const router = useRouter();
@@ -22,12 +24,15 @@ export default function Verify() {
   const [submitting, setSubmitting] = useState(false);
 
   const pick = async (setter: (uri: string) => void) => {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) { show("Permission required", "error"); return; }
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"] as any, quality: 0.5, base64: true });
+    // No permission needed: Android's system photo picker (and the document
+    // picker on Android 10) hands over only the chosen photo.
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"] as any, quality: 1 });
     if (res.canceled) return;
-    const a = res.assets[0];
-    setter(a.base64 ? `data:image/jpeg;base64,${a.base64}` : a.uri);
+    try {
+      setter(await compressPhoto(res.assets[0], PHOTO_PRESETS.document));
+    } catch (e: any) {
+      show(e?.message || "Could not read that photo. Please choose another.", "error");
+    }
   };
 
   const submit = async () => {
@@ -37,7 +42,7 @@ export default function Verify() {
       await verificationsApi.submit(user.id, idPhoto, selfie);
       await refresh();
       show("Verification submitted. We'll notify you within 24 hours.", "success");
-      router.back();
+      goBack(router);
     } finally { setSubmitting(false); }
   };
 

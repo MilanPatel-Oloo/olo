@@ -3,15 +3,18 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { FlatList, StyleSheet, TouchableOpacity, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { listingsApi } from "@/src/lib/api";
+import { BOOST_ENABLED } from "@/src/lib/features";
 import { useAuth } from "@/src/lib/authContext";
 import type { Listing } from "@/src/lib/types";
 import { AppText } from "@/src/components/AppText";
-import { Button, EmptyState, Header, ScreenContainer } from "@/src/components/ui";
+import { Button, EmptyState, Header, LoadError, ScreenContainer } from "@/src/components/ui";
+import { Loader } from "@/src/components/Loader";
 import { ListingCard } from "@/src/components/ListingCard";
 import { useToast } from "@/src/components/Toast";
 import { colors, radius, space } from "@/src/theme/tokens";
+import { useLoad } from "@/src/hooks/useLoad";
 
 const TABS: { id: Listing["status"]; label: string }[] = [
   { id: "active", label: "Active" },
@@ -32,14 +35,15 @@ export default function MyListings() {
     const list = await listingsApi.list({ sellerId: user.id, status: tab });
     setItems(list);
   }, [user, tab]);
+  const { reload, loadError, loading } = useLoad(load, tab);
 
-  useEffect(() => { load(); }, [load]);
-  useFocusEffect(useCallback(() => { load(); }, [load]));
+  useEffect(() => { reload(); }, [reload]);
+  useFocusEffect(useCallback(() => { reload(); }, [reload]));
 
   const mark = async (id: string, status: Listing["status"]) => {
     await listingsApi.update(id, { status });
     show(status === "sold" ? "Marked as sold" : `Moved to ${status}`, "success");
-    load();
+    reload();
   };
 
   return (
@@ -69,7 +73,10 @@ export default function MyListings() {
         ))}
       </View>
 
-      {items.length === 0 ? (
+      {loadError && <LoadError onRetry={reload} />}
+      {loading ? (
+        <Loader />
+      ) : items.length === 0 ? (
         <EmptyState
           icon="pricetags-outline"
           title="Nothing here yet"
@@ -88,7 +95,9 @@ export default function MyListings() {
               <View style={styles.actions}>
                 {tab === "active" && (
                   <>
-                    <Button size="sm" variant="secondary" title="Boost" icon="flame" onPress={() => router.push(`/boost/${item.id}`)} testID={`boost-${item.id}`} />
+                    {BOOST_ENABLED && (
+                      <Button size="sm" variant="secondary" title="Boost" icon="flame" onPress={() => router.push(`/boost/${item.id}`)} testID={`boost-${item.id}`} />
+                    )}
                     <Button size="sm" variant="outline" title="Sold" icon="checkmark-circle" onPress={() => mark(item.id, "sold")} testID={`mark-sold-${item.id}`} />
                     <Button size="sm" variant="ghost" title="Stats" icon="bar-chart" onPress={() => router.push(`/ad-performance/${item.id}`)} testID={`view-stats-${item.id}`} />
                   </>

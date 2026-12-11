@@ -10,21 +10,23 @@ import { colors, fonts, space } from "@/src/theme/tokens";
 
 const { width } = Dimensions.get("window");
 
+// Photos are bundled (Pexels, free licence) so onboarding works offline and
+// never shows a broken image if a remote link disappears.
 const SLIDES = [
   {
     title: "Discover nearby",
     body: "Browse listings for embroidery, hot fix and stitching machines, property, operators, and services — right in your city.",
-    image: "https://images.pexels.com/photos/6069112/pexels-photo-6069112.jpeg",
+    image: require("@/assets/images/onboarding/discover.jpg"),
   },
   {
     title: "Sell in minutes",
     body: "Snap a few photos, tap your category, set your price — your ad goes live instantly.",
-    image: "https://images.pexels.com/photos/6169056/pexels-photo-6169056.jpeg",
+    image: require("@/assets/images/onboarding/sell.jpg"),
   },
   {
     title: "Chat safely",
     body: "Real-time messaging with buyers and sellers. Report, block, and verified badges keep you protected.",
-    image: "https://images.pexels.com/photos/10500054/pexels-photo-10500054.jpeg",
+    image: require("@/assets/images/onboarding/chat.jpg"),
   },
 ];
 
@@ -49,8 +51,7 @@ export default function Onboarding() {
     <ScreenContainer edges={["top", "bottom"]}>
       <View style={styles.topRow}>
         <View style={styles.logoRow}>
-          <AppText style={styles.brand}>Oloo</AppText>
-          <View style={styles.plus}><AppText style={styles.plusText}>+</AppText></View>
+          <AppText style={styles.brand}>Olo</AppText>
         </View>
         <TouchableOpacity testID="onboarding-skip" onPress={finish} hitSlop={8}>
           <AppText variant="bodyMed" color={colors.muted}>Skip</AppText>
@@ -68,7 +69,7 @@ export default function Onboarding() {
         renderItem={({ item }) => (
           <View style={{ width, paddingHorizontal: 24 }}>
             <View style={styles.imageWrap}>
-              <Image source={{ uri: item.image }} style={styles.image} />
+              <Image source={item.image} style={styles.image} />
             </View>
             <AppText variant="display" style={{ marginTop: 24 }}>{item.title}</AppText>
             <AppText variant="body" color={colors.muted} style={{ marginTop: 12, lineHeight: 22 }}>
@@ -109,8 +110,6 @@ const styles = StyleSheet.create({
   },
   logoRow: { flexDirection: "row", alignItems: "center", gap: 4 },
   brand: { fontFamily: fonts.display, fontSize: 26, color: colors.primary, letterSpacing: -1 },
-  plus: { width: 20, height: 20, borderRadius: 10, backgroundColor: colors.secondary, alignItems: "center", justifyContent: "center", marginTop: 4 },
-  plusText: { fontFamily: fonts.display, fontSize: 16, color: colors.primaryDark, lineHeight: 18 },
   imageWrap: {
     marginTop: 24, width: "100%", aspectRatio: 1.1, borderRadius: 24, overflow: "hidden",
     backgroundColor: colors.primaryTint,

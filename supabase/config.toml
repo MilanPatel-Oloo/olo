@@ -1,0 +1,15 @@
+# Signup is called before the user has a session, so it must not require a JWT.
+[functions.create-account]
+verify_jwt = false
+
+# These check the caller's JWT themselves (auth.getUser), which also works
+# with the new publishable/secret API keys.
+[functions.translate-listing]
+verify_jwt = false
+
+[functions.delete-account]
+verify_jwt = false
+
+# Called by a Database Webhook, which sends a shared secret instead of a JWT.
+[functions.send-push]
+verify_jwt = false

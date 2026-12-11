@@ -3,11 +3,12 @@
 import React, { useCallback, useState } from "react";
 import { ScrollView, StyleSheet, TouchableOpacity, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { adminApi } from "@/src/lib/api";
 import { AppText } from "@/src/components/AppText";
-import { Header, ScreenContainer } from "@/src/components/ui";
+import { Header, LoadError, LoadErrorScreen, LoaderScreen, ScreenContainer } from "@/src/components/ui";
 import { colors, fonts, radius, shadow } from "@/src/theme/tokens";
+import { useLoad } from "@/src/hooks/useLoad";
 
 type Stats = Awaited<ReturnType<typeof adminApi.dashboardStats>>;
 
@@ -18,15 +19,20 @@ export default function AdminDashboard() {
   const load = useCallback(async () => {
     setStats(await adminApi.dashboardStats());
   }, []);
+  const { reload, loadError } = useLoad(load);
 
-  useFocusEffect(useCallback(() => { load(); }, [load]));
+  useFocusEffect(useCallback(() => { reload(); }, [reload]));
 
   const logout = async () => {
     await adminApi.logout();
     router.replace("/admin/login");
   };
 
-  if (!stats) return null;
+  if (!stats) {
+    return loadError
+      ? <LoadErrorScreen title="Admin console" onRetry={reload} />
+      : <LoaderScreen title="Admin console" showBack={false} />;
+  }
 
   const tiles = [
     { icon: "people", label: "Users", value: stats.totalUsers, sub: `${stats.verifiedUsers} verified`, color: colors.primary, route: "/admin/users" },
@@ -36,6 +42,7 @@ export default function AdminDashboard() {
   ];
 
   const links = [
+    { icon: "images", label: "Manage banners", route: "/admin/banners", desc: "Home screen carousel images — add, hide, remove" },
     { icon: "grid", label: "Manage categories", route: "/admin/categories", desc: "Add / edit / remove categories & subcategories" },
     { icon: "list", label: "All listings", route: "/admin/listings", desc: "Search, filter, remove any listing" },
     { icon: "person-remove", label: "All users", route: "/admin/users", desc: "Suspend or ban misbehaving users" },
@@ -47,6 +54,7 @@ export default function AdminDashboard() {
       <Header title="Admin console" showBack={false} right={
         <TouchableOpacity onPress={logout} testID="admin-logout"><Ionicons name="log-out" size={20} color={colors.danger} /></TouchableOpacity>
       } />
+      {loadError && <LoadError onRetry={reload} />}
       <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 40 }}>
         <AppText variant="displaySmall">Overview</AppText>
         <AppText variant="body" color={colors.muted} style={{ marginTop: 4 }}>Real-time platform health</AppText>

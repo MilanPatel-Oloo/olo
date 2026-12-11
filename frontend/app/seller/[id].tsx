@@ -1,17 +1,19 @@
 // Public seller profile — shows profile, listings, reviews, "Rate seller" CTA.
 
-import React, { useCallback, useEffect, useState } from "react";
-import { FlatList, Image, ScrollView, StyleSheet, TouchableOpacity, View } from "react-native";
+import React, { useCallback, useState } from "react";
+import { Image, ScrollView, StyleSheet, TouchableOpacity, View } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
-import { listingsApi, profilesApi, reviewsApi } from "@/src/lib/api";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { blockedApi, listingsApi, profilesApi, reviewsApi } from "@/src/lib/api";
 import { useAuth } from "@/src/lib/authContext";
 import type { Listing, Profile, Review } from "@/src/lib/types";
 import { AppText } from "@/src/components/AppText";
-import { Button, ChipRow, Header, ScreenContainer } from "@/src/components/ui";
+import { Button, EmptyState, Header, LoadErrorScreen, LoaderScreen, ScreenContainer } from "@/src/components/ui";
 import { ListingCard } from "@/src/components/ListingCard";
 import { VerifiedStamp } from "@/src/components/VerifiedStamp";
+import { useToast } from "@/src/components/Toast";
 import { colors, fonts, radius, space } from "@/src/theme/tokens";
+import { useLoad } from "@/src/hooks/useLoad";
 
 export default function SellerProfile() {
   const router = useRouter();
@@ -22,6 +24,10 @@ export default function SellerProfile() {
   const [reviews, setReviews] = useState<Review[]>([]);
   const [tab, setTab] = useState<"listings" | "reviews">("listings");
   const [alreadyReviewed, setAlreadyReviewed] = useState(false);
+  const [isBlocked, setIsBlocked] = useState(false);
+  const [confirmBlock, setConfirmBlock] = useState(false);
+  const [blocking, setBlocking] = useState(false);
+  const { show } = useToast();
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -31,14 +37,54 @@ export default function SellerProfile() {
       reviewsApi.listForSeller(id),
     ]);
     setSeller(s); setListings(l); setReviews(r);
-    if (user) setAlreadyReviewed(await reviewsApi.hasReviewed(user.id, id));
+    if (user && user.id !== id) {
+      const [reviewed, blocked] = await Promise.all([
+        reviewsApi.hasReviewed(user.id, id),
+        blockedApi.list(user.id),
+      ]);
+      setAlreadyReviewed(reviewed);
+      setIsBlocked(blocked.some((b) => b.blockedId === id));
+    }
   }, [id, user]);
+  const { reload, loadError, loading } = useLoad(load, id ?? "");
 
-  useFocusEffect(useCallback(() => { load(); }, [load]));
+  useFocusEffect(useCallback(() => { reload(); }, [reload]));
 
-  if (!seller) return null;
+  if (!seller) {
+    if (loadError) return <LoadErrorScreen title="Seller profile" onRetry={reload} />;
+    if (loading) return <LoaderScreen title="Seller profile" />;
+    return (
+      <ScreenContainer>
+        <Header title="Seller profile" />
+        <EmptyState icon="person-outline" title="Seller not found" />
+      </ScreenContainer>
+    );
+  }
 
   const isSelf = user?.id === seller.id;
+
+  // Block / unblock. Blocking needs a second tap to confirm.
+  const toggleBlock = async () => {
+    if (!user) return;
+    if (!isBlocked && !confirmBlock) { setConfirmBlock(true); return; }
+    setBlocking(true);
+    try {
+      if (isBlocked) {
+        await blockedApi.unblock(user.id, seller.id);
+        setIsBlocked(false);
+        show(`Unblocked ${seller.name}`, "success");
+      } else {
+        await blockedApi.block(user.id, seller.id);
+        setIsBlocked(true);
+        show(`Blocked ${seller.name}. They can't message you any more.`, "success");
+      }
+    } catch (e: any) {
+      show(e?.message || "Could not update block", "error");
+    } finally {
+      setBlocking(false);
+      setConfirmBlock(false);
+    }
+  };
 
   return (
     <ScreenContainer>
@@ -80,7 +126,7 @@ export default function SellerProfile() {
             <Stat label="Active ads" value={`${listings.length}`} />
           </View>
           {!isSelf && user && (
-            <View style={{ flexDirection: "row", gap: 10, marginTop: 16 }}>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 16 }}>
               <Button
                 title={alreadyReviewed ? "Update rating" : "Rate seller"}
                 icon="star"
@@ -94,6 +140,14 @@ export default function SellerProfile() {
                 variant="ghost"
                 onPress={() => router.push({ pathname: "/report", params: { targetType: "user", targetId: seller.id } })}
                 testID="report-seller-btn"
+              />
+              <Button
+                title={isBlocked ? "Unblock" : confirmBlock ? "Tap to confirm" : "Block"}
+                icon="ban"
+                variant={isBlocked ? "outline" : "danger"}
+                loading={blocking}
+                onPress={toggleBlock}
+                testID="block-seller-btn"
               />
             </View>
           )}

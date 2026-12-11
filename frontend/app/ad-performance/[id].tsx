@@ -1,23 +1,32 @@
 // Ad performance stats screen.
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { listingsApi } from "@/src/lib/api";
+import { useLocalize } from "@/src/lib/localize";
 import type { Listing } from "@/src/lib/types";
 import { AppText } from "@/src/components/AppText";
-import { Header, ScreenContainer } from "@/src/components/ui";
+import { Header, LoadErrorScreen, LoaderScreen, ScreenContainer } from "@/src/components/ui";
+import { useLoad } from "@/src/hooks/useLoad";
 import { PriceTag } from "@/src/components/PriceTag";
 import { colors, fonts, radius, shadow, space } from "@/src/theme/tokens";
 
 export default function AdPerformance() {
+  const loc = useLocalize();
   const { id } = useLocalSearchParams<{ id: string }>();
   const [l, setL] = useState<Listing | null>(null);
 
-  useEffect(() => { if (id) listingsApi.get(id).then(setL); }, [id]);
+  const load = useCallback(async () => { if (id) setL(await listingsApi.get(id)); }, [id]);
+  const { reload, loadError, loading } = useLoad(load, id ?? "");
+  useEffect(() => { reload(); }, [reload]);
 
-  if (!l) return null;
+  if (!l) {
+    return loading && !loadError
+      ? <LoaderScreen title="Ad performance" />
+      : <LoadErrorScreen title="Ad performance" onRetry={reload} />;
+  }
 
   const stats = [
     { icon: "eye", label: "Views", value: l.viewCount, color: colors.primary },
@@ -32,7 +41,7 @@ export default function AdPerformance() {
     <ScreenContainer>
       <Header title="Ad performance" />
       <View style={{ padding: 20 }}>
-        <AppText variant="displaySmall" numberOfLines={2}>{l.title}</AppText>
+        <AppText variant="displaySmall" numberOfLines={2}>{loc.listingTitle(l)}</AppText>
         <View style={{ alignSelf: "flex-start", marginTop: 12 }}>
           <PriceTag price={l.price} size="md" />
         </View>

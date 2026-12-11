@@ -1,13 +1,16 @@
-import { Stack } from "expo-router";
+import { Stack, type ErrorBoundaryProps } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
-import { LogBox, StatusBar } from "react-native";
+import { LogBox, StatusBar, Text, TouchableOpacity, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { useIconFonts } from "@/src/hooks/use-icon-fonts";
 import { useAppFonts } from "@/src/theme/fonts";
 import { AuthProvider } from "@/src/lib/authContext";
+import { AuthGate } from "@/src/components/AuthGate";
+import { NotificationBanner } from "@/src/components/NotificationBanner";
+import { PushNotifications } from "@/src/components/PushNotifications";
 import { ToastProvider } from "@/src/components/Toast";
 import { colors } from "@/src/theme/tokens";
 // Importing this runs i18n.ts's top-level i18n.use(...).init(...) call, so
@@ -16,6 +19,30 @@ import { colors } from "@/src/theme/tokens";
 import { loadSavedLanguage } from "@/src/lib/i18n";
 
 LogBox.ignoreAllLogs(true);
+
+// Shown instead of the app when a screen crashes while rendering (Expo Router
+// calls this for errors below the root layout). It renders outside the app's
+// providers, so it only uses plain React Native views.
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  if (__DEV__) console.warn("[ErrorBoundary]", error);
+  return (
+    <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 32, backgroundColor: colors.background }}>
+      <Text style={{ fontSize: 20, fontWeight: "700", color: colors.ink, textAlign: "center" }}>
+        Something went wrong
+      </Text>
+      <Text style={{ fontSize: 15, color: colors.muted, textAlign: "center", marginTop: 8 }}>
+        Please try again. If it keeps happening, restart the app.
+      </Text>
+      <TouchableOpacity
+        onPress={retry}
+        style={{ marginTop: 24, paddingHorizontal: 28, paddingVertical: 14, borderRadius: 12, backgroundColor: colors.primary }}
+        testID="error-retry"
+      >
+        <Text style={{ color: colors.background, fontWeight: "700", fontSize: 16 }}>Try again</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
 
 // Keep the native splash visible until icon fonts register (prewarm).
 SplashScreen.preventAutoHideAsync();
@@ -51,7 +78,7 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <AuthProvider>
           <ToastProvider>
-            <StatusBar barStyle="dark-content" backgroundColor={colors.background} />
+            <StatusBar barStyle="dark-content" />
             <Stack
               screenOptions={{
                 headerShown: false,
@@ -59,6 +86,9 @@ export default function RootLayout() {
                 animation: "slide_from_right",
               }}
             />
+            <AuthGate />
+            <NotificationBanner />
+            <PushNotifications />
           </ToastProvider>
         </AuthProvider>
       </SafeAreaProvider>

@@ -1,39 +1,53 @@
 // Profile tab.
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback } from "react";
 import { Image, ScrollView, StyleSheet, TouchableOpacity, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { listingsApi, savedApi } from "@/src/lib/api";
 import { useAuth } from "@/src/lib/authContext";
+import { formatPhone } from "@/src/lib/authShared";
 import { AppText } from "@/src/components/AppText";
 import { VerifiedStamp } from "@/src/components/VerifiedStamp";
-import { colors, fonts, radius, shadow, space } from "@/src/theme/tokens";
+import { colors, fonts, radius, space } from "@/src/theme/tokens";
+import { useLoad } from "@/src/hooks/useLoad";
+import { useCachedState } from "@/src/hooks/useCachedState";
+import { LoadError } from "@/src/components/ui";
 
 export default function ProfileTab() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user, signOut } = useAuth();
-  const [stats, setStats] = useState({ active: 0, sold: 0, saved: 0 });
+  const userId = user?.id;
+  const [stats, setStats] = useCachedState(
+    userId ? `profileStats:${userId}` : null,
+    { active: 0, sold: 0, saved: 0 },
+  );
 
   const load = useCallback(async () => {
-    if (!user) return;
+    if (!userId) return;
     const [active, sold, saved] = await Promise.all([
-      listingsApi.list({ sellerId: user.id, status: "active" }),
-      listingsApi.list({ sellerId: user.id, status: "sold" }),
-      savedApi.list(user.id),
+      listingsApi.list({ sellerId: userId, status: "active" }),
+      listingsApi.list({ sellerId: userId, status: "sold" }),
+      savedApi.list(userId),
     ]);
     setStats({ active: active.length, sold: sold.length, saved: saved.length });
-  }, [user]);
+  }, [userId, setStats]);
+  const { reload, loadError } = useLoad(load);
 
-  useEffect(() => { load(); }, [load]);
-  useFocusEffect(useCallback(() => { load(); }, [load]));
+  useFocusEffect(useCallback(() => { reload(); }, [reload]));
+
+  const logout = async () => {
+    await signOut();
+    router.replace("/auth/login");
+  };
 
   if (!user) return null;
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={{ paddingBottom: 40 }}>
+      {loadError && <LoadError onRetry={reload} />}
       <View style={[styles.hero, { paddingTop: insets.top + 20 }]}>
         <View style={styles.avatarRow}>
           <View style={styles.avatarWrap}>
@@ -53,7 +67,7 @@ export default function ProfileTab() {
           <View style={{ flex: 1 }}>
             <AppText variant="displaySmall" color={colors.background}>{user.name}</AppText>
             <AppText variant="body" color={colors.background} style={{ opacity: 0.8, marginTop: 2 }}>
-              {user.phone || user.email} • {user.city}
+              {user.phone ? formatPhone(user.phone) : user.email} • {user.city}
             </AppText>
             <View style={styles.rating}>
               <Ionicons name="star" size={14} color={colors.secondary} />
@@ -74,13 +88,14 @@ export default function ProfileTab() {
       <View style={styles.menu}>
         <MenuRow icon="pricetags" label="My listings" onPress={() => router.push("/my-listings")} testID="menu-my-listings" />
         <MenuRow icon="heart" label="Saved ads" onPress={() => router.push("/saved")} testID="menu-saved" />
+        <MenuRow icon="business" label="Trader reports (GST check)" onPress={() => router.push("/trader-reports")} testID="menu-trader-reports" />
         <MenuRow icon="shield-checkmark" label="Get verified" onPress={() => router.push("/profile/verify")} testID="menu-verify" badge={user.verificationStatus === "pending" ? "Pending" : undefined} />
         <MenuRow icon="notifications" label="Notifications" onPress={() => router.push("/notifications")} testID="menu-notifications" />
         <MenuRow icon="ban" label="Blocked users" onPress={() => router.push("/blocked")} testID="menu-blocked" />
         <MenuRow icon="create" label="Edit profile" onPress={() => router.push("/profile/edit")} testID="menu-edit-profile" />
         <MenuRow icon="settings" label="Settings" onPress={() => router.push("/settings")} testID="menu-settings" />
         <MenuRow icon="help-circle" label="Help & support" onPress={() => router.push("/help")} testID="menu-help" />
-        <MenuRow icon="log-out" label="Log out" onPress={signOut} danger testID="menu-logout" />
+        <MenuRow icon="log-out" label="Log out" onPress={logout} danger testID="menu-logout" />
       </View>
     </ScrollView>
   );
