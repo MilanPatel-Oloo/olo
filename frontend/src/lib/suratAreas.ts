@@ -61,6 +61,30 @@ export const SURAT_AREAS: SuratArea[] = [
 
 export const areaLabel = (a: Pick<SuratArea, "name">) => `${a.name}, Surat`;
 
+// Straight-line distance in km between two coordinates (haversine).
+function distanceKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 6371 * 2 * Math.asin(Math.sqrt(h));
+}
+
+// Someone farther than this from every listed area is treated as outside Surat.
+export const MAX_AREA_DISTANCE_KM = 8;
+
+// The listed area closest to a GPS position, or null when the position is
+// outside Surat (farther than MAX_AREA_DISTANCE_KM from every area).
+export function nearestSuratArea(lat: number, lng: number): SuratArea | null {
+  let best: SuratArea | null = null;
+  let bestKm = Infinity;
+  for (const a of SURAT_AREAS) {
+    const km = distanceKm(lat, lng, a.lat, a.lng);
+    if (km < bestKm) { bestKm = km; best = a; }
+  }
+  return bestKm <= MAX_AREA_DISTANCE_KM ? best : null;
+}
+
 export function searchSuratAreas(query: string): SuratArea[] {
   const q = query.trim().toLowerCase();
   const list = [...SURAT_AREAS].sort((a, b) => a.name.localeCompare(b.name));

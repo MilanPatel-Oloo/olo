@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import {
-  Image, Platform, StyleSheet, TouchableOpacity, View,
+  Alert, Image, Platform, StyleSheet, TouchableOpacity, View,
 } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { compressPhoto, PHOTO_PRESETS } from "@/src/lib/imageCompress";
@@ -135,18 +135,38 @@ export default function PostNew() {
   };
   const issue = stepIssue();
 
-  const pickPhotos = async () => {
+  // Asks whether to take a live photo with the camera or choose from the gallery.
+  const pickPhotos = () => {
+    if (photos.length >= MAX_PHOTOS) { show(`Max ${MAX_PHOTOS} photos`, "error"); return; }
+    Alert.alert("Add photos", "Take a new photo or choose from your gallery.", [
+      { text: "Take photo", onPress: () => addPhotos("camera") },
+      { text: "Choose from gallery", onPress: () => addPhotos("gallery") },
+      { text: "Cancel", style: "cancel" },
+    ]);
+  };
+
+  const addPhotos = async (source: "camera" | "gallery") => {
     const remaining = MAX_PHOTOS - photos.length;
     if (remaining <= 0) { show(`Max ${MAX_PHOTOS} photos`, "error"); return; }
-    // No permission needed: Android's system photo picker (and the document
-    // picker on Android 10) hands over only the chosen photos.
-    const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"] as any,
-      allowsMultipleSelection: true,
-      selectionLimit: remaining,
-      orderedSelection: true,
-      quality: 1, // compressPhoto does the (single) compression
-    });
+    let res: ImagePicker.ImagePickerResult;
+    if (source === "camera") {
+      const { granted } = await ImagePicker.requestCameraPermissionsAsync();
+      if (!granted) { show("Allow camera access to take a photo", "error"); return; }
+      res = await ImagePicker.launchCameraAsync({
+        mediaTypes: ["images"] as any,
+        quality: 1, // compressPhoto does the (single) compression
+      });
+    } else {
+      // No permission needed: Android's system photo picker (and the document
+      // picker on Android 10) hands over only the chosen photos.
+      res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"] as any,
+        allowsMultipleSelection: true,
+        selectionLimit: remaining,
+        orderedSelection: true,
+        quality: 1, // compressPhoto does the (single) compression
+      });
+    }
     if (res.canceled) return;
 
     // Older Android pickers ignore selectionLimit, so the extras are dropped here.
@@ -338,16 +358,6 @@ export default function PostNew() {
               <Label text="Title" />
               <KeyboardAwareTextInput testID="post-title" value={title} onChangeText={setTitle} placeholder="e.g. Multi-Head Embroidery Machine" placeholderTextColor={colors.muted} style={styles.textInput} />
               <MinLengthHint length={title.trim().length} min={MIN_TITLE_LENGTH} />
-              <Label text="Description" />
-              <KeyboardAwareTextInput
-                testID="post-description"
-                value={description} onChangeText={setDescription}
-                placeholder="Describe your item — condition, features, why you're selling…"
-                placeholderTextColor={colors.muted}
-                multiline
-                style={[styles.textInput, { height: 120, textAlignVertical: "top", paddingTop: 12 }]}
-              />
-              <MinLengthHint length={description.trim().length} min={MIN_DESCRIPTION_LENGTH} />
               <Label text="Condition" />
               <ChipRow
                 items={[{ id: "new", label: "Brand new" }, { id: "used", label: "Used" }]}
@@ -463,6 +473,18 @@ export default function PostNew() {
                   })}
                 </View>
               )}
+
+              {/* Description comes last on this step, after the category details. */}
+              <Label text="Description" />
+              <KeyboardAwareTextInput
+                testID="post-description"
+                value={description} onChangeText={setDescription}
+                placeholder="Describe your item — condition, features, why you're selling…"
+                placeholderTextColor={colors.muted}
+                multiline
+                style={[styles.textInput, { height: 120, textAlignVertical: "top", paddingTop: 12 }]}
+              />
+              <MinLengthHint length={description.trim().length} min={MIN_DESCRIPTION_LENGTH} />
             </View>
           )}
 
