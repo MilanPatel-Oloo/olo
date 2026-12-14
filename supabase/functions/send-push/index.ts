@@ -49,6 +49,11 @@ Deno.serve(async (req) => {
   if (!rows?.length) return json(200, { sent: 0 });
 
   const tokens = rows.map((r) => r.token as string);
+  // Chat messages: one notification per chat on the phone. The grouping
+  // trigger (supabase/chat-notification-grouping.sql) puts the sender's name,
+  // message count and last messages in this row; `tag` makes Android replace
+  // the chat's earlier notification instead of adding another one.
+  const chatTag = row.type === "message" && row.related_id ? `chat-${row.related_id}` : undefined;
   const res = await fetch(EXPO_PUSH_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
@@ -59,6 +64,7 @@ Deno.serve(async (req) => {
       sound: "default",
       priority: "high",
       channelId: ANDROID_CHANNEL,
+      ...(chatTag ? { tag: chatTag, collapseId: chatTag } : {}),
       data: { type: row.type, relatedId: row.related_id },
     }))),
   });

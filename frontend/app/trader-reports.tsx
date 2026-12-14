@@ -400,14 +400,14 @@ function ReportForm({ visible, initialGst, onClose, onSubmitted }: {
 
           <Label text={t("traderReports.problemsLabel")} />
           <View style={styles.tagWrap}>
-            {TRADER_TAGS.filter((tag) => !tag.good).map((tag) => (
+            {TRADER_TAGS.filter((tag) => !tag.good && !tag.retired).map((tag) => (
               <SelectChip key={tag.id} id={tag.id} label={t(`traderReports.tags.${tag.id}`)} good={false} selected={tags.includes(tag.id)} onPress={toggleTag} />
             ))}
           </View>
 
           <Label text={t("traderReports.goodLabel")} />
           <View style={styles.tagWrap}>
-            {TRADER_TAGS.filter((tag) => tag.good).map((tag) => (
+            {TRADER_TAGS.filter((tag) => tag.good && !tag.retired).map((tag) => (
               <SelectChip key={tag.id} id={tag.id} label={t(`traderReports.tags.${tag.id}`)} good selected={tags.includes(tag.id)} onPress={toggleTag} />
             ))}
           </View>

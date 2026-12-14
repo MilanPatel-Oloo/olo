@@ -21,7 +21,7 @@ import type { Category, Listing, Profile, PromoBanner } from "@/src/lib/types";
 import { AppText } from "@/src/components/AppText";
 import { LoadError } from "@/src/components/ui";
 import { Loader } from "@/src/components/Loader";
-import { ListingCard } from "@/src/components/ListingCard";
+import { ListingCard, ListingImage } from "@/src/components/ListingCard";
 import { PriceTag } from "@/src/components/PriceTag";
 import { PromoCarousel } from "@/src/components/PromoCarousel";
 import { Pagination } from "@/src/components/Pagination";
@@ -320,7 +320,7 @@ export default function Home() {
                       style={styles.featuredCard}
                       testID={`featured-${l.id}`}
                     >
-                      <Image source={{ uri: l.photos[0] }} style={styles.featuredImage} />
+                      <ListingImage listing={l} style={styles.featuredImage} iconSize={32} />
                       <View style={styles.featuredMeta}>
                         <AppText variant="bodyMed" color={colors.background} numberOfLines={1}>{loc.listingTitle(l)}</AppText>
                         <AppText variant="caption" color={colors.background} style={{ opacity: 0.8 }}>{l.city}</AppText>
@@ -350,7 +350,7 @@ export default function Home() {
                       testID={`trending-${l.id}`}
                     >
                       <View>
-                        <Image source={{ uri: l.photos[0] }} style={styles.trendImage} />
+                        <ListingImage listing={l} style={styles.trendImage} iconSize={28} compact />
                         <View style={styles.rankBadge}>
                           <AppText style={styles.rankText}>#{i + 1}</AppText>
                         </View>

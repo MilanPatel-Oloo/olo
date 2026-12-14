@@ -6,7 +6,7 @@ import {
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { chatsApi, listingsApi, messagesApi, profilesApi, blockedApi } from "@/src/lib/api";
+import { chatsApi, listingsApi, messagesApi, notificationsApi, profilesApi, blockedApi } from "@/src/lib/api";
 import { useLocalize } from "@/src/lib/localize";
 import { useAuth } from "@/src/lib/authContext";
 import type { Chat, Listing, Message, Profile } from "@/src/lib/types";
@@ -69,6 +69,7 @@ export default function ChatThread() {
     // Messages show first; the name and listing card fill in behind them.
     setMessages((prev) => [...msgs, ...prev.filter((m) => m.localStatus)]);
     chatsApi.markRead(c.id, userId);
+    notificationsApi.markChatRead(userId, c.id).catch(() => {});
     const otherId = c.participants.find((p) => p !== userId);
     const [o, l] = await Promise.all([
       otherId ? profilesApi.get(otherId) : Promise.resolve(null),
@@ -95,7 +96,10 @@ export default function ChatThread() {
         return next;
       });
       requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
-      if (userId && m.senderId !== userId) chatsApi.markRead(id, userId);
+      if (userId && m.senderId !== userId) {
+        chatsApi.markRead(id, userId);
+        notificationsApi.markChatRead(userId, id).catch(() => {});
+      }
     });
     return unsub;
   }, [id, userId, setMessages]);

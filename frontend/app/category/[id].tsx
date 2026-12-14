@@ -52,7 +52,8 @@ export default function CategoryScreen() {
     return [{ id: "all", label: "All" }, ...cat.subcategories.map((s) => ({ id: s.id, label: loc.subcategory(s) }))];
   }, [cat, loc]);
 
-  const fields = useMemo(() => filterableFields(cat?.filterFields), [cat]);
+  // A subcategory's own fields (Services) appear only while it's picked.
+  const fields = useMemo(() => filterableFields(cat?.filterFields, sub === "all" ? undefined : sub), [cat, sub]);
   const activeCount = activeFilterCount(fieldFilters);
 
   return (
@@ -77,7 +78,11 @@ export default function CategoryScreen() {
         ) : undefined}
       />
       {chips.length > 0 && (
-        <ChipRow wrap items={chips} selected={sub} onSelect={setSub} testIDPrefix={`sub-${id}`} />
+        <ChipRow
+          wrap items={chips} selected={sub}
+          onSelect={(v) => { setSub(v); setFieldFilters({}); }}
+          testIDPrefix={`sub-${id}`}
+        />
       )}
       {showFilters && fields.length > 0 && (
         <KeyboardAwareScrollView style={styles.filterPanel} contentContainerStyle={{ padding: 12 }} testID="category-filter-panel">

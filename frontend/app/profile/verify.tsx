@@ -1,7 +1,7 @@
 // Get verified — upload ID + selfie.
 
 import React, { useState } from "react";
-import { Image, Platform, ScrollView, StyleSheet, TouchableOpacity, View } from "react-native";
+import { Alert, Image, Platform, ScrollView, StyleSheet, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as ImagePicker from "expo-image-picker";
@@ -23,10 +23,30 @@ export default function Verify() {
   const [selfie, setSelfie] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const pick = async (setter: (uri: string) => void) => {
-    // No permission needed: Android's system photo picker (and the document
-    // picker on Android 10) hands over only the chosen photo.
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"] as any, quality: 1 });
+  // Asks whether to take a live photo with the camera or choose one from the gallery.
+  // The selfie opens the front camera; the ID opens the back camera.
+  const pick = (setter: (uri: string) => void, camera: "front" | "back") => {
+    Alert.alert("Add photo", "Take a new photo or choose one from your gallery.", [
+      { text: "Take photo", onPress: () => loadPhoto(setter, "camera", camera) },
+      { text: "Choose from gallery", onPress: () => loadPhoto(setter, "gallery", camera) },
+      { text: "Cancel", style: "cancel" },
+    ]);
+  };
+
+  const loadPhoto = async (setter: (uri: string) => void, source: "camera" | "gallery", camera: "front" | "back") => {
+    let res: ImagePicker.ImagePickerResult;
+    if (source === "camera") {
+      const { granted } = await ImagePicker.requestCameraPermissionsAsync();
+      if (!granted) { show("Allow camera access to take a photo", "error"); return; }
+      res = await ImagePicker.launchCameraAsync({
+        mediaTypes: ["images"] as any, quality: 1,
+        cameraType: camera === "front" ? ImagePicker.CameraType.front : ImagePicker.CameraType.back,
+      });
+    } else {
+      // No permission needed: Android's system photo picker (and the document
+      // picker on Android 10) hands over only the chosen photo.
+      res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"] as any, quality: 1 });
+    }
     if (res.canceled) return;
     try {
       setter(await compressPhoto(res.assets[0], PHOTO_PRESETS.document));
@@ -92,8 +112,8 @@ export default function Verify() {
           </AppText>
         </View>
 
-        <Slot label="Government ID" photo={idPhoto} onPress={() => pick(setIdPhoto)} testID="verify-id" />
-        <Slot label="Selfie holding your ID" photo={selfie} onPress={() => pick(setSelfie)} testID="verify-selfie" />
+        <Slot label="Government ID" photo={idPhoto} onPress={() => pick(setIdPhoto, "back")} testID="verify-id" />
+        <Slot label="Selfie holding your ID" photo={selfie} onPress={() => pick(setSelfie, "front")} testID="verify-selfie" />
 
         {Platform.OS === "web" && (!idPhoto || !selfie) && (
           <TouchableOpacity

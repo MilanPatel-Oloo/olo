@@ -4,18 +4,20 @@
 import type { TraderReport } from "./types";
 
 // Keep ids in sync with the check constraint in supabase/trader-reports.sql.
-export const TRADER_TAGS = [
+// `retired` tags can no longer be picked in the form, but older reports that
+// carry them still show them.
+export const TRADER_TAGS: readonly { id: string; label: string; good: boolean; retired?: boolean }[] = [
   { id: "payment_delay", label: "Payment delay", good: false },
   { id: "payment_not_paid", label: "Payment not paid", good: false },
-  { id: "bad_quality", label: "Bad quality of work", good: false },
-  { id: "late_delivery", label: "Late delivery", good: false },
+  { id: "bad_quality", label: "Bad quality of work", good: false, retired: true },
+  { id: "late_delivery", label: "Late delivery", good: false, retired: true },
   { id: "rude_behaviour", label: "Rude behaviour", good: false },
   { id: "fraud", label: "Fraud / cheating", good: false },
   { id: "on_time_payment", label: "On-time payment", good: true },
-  { id: "good_quality", label: "Good quality work", good: true },
+  { id: "good_quality", label: "Good quality work", good: true, retired: true },
   { id: "good_behaviour", label: "Good behaviour", good: true },
   { id: "other", label: "Other", good: false },
-] as const;
+];
 
 const TAG_BY_ID = new Map<string, typeof TRADER_TAGS[number]>(TRADER_TAGS.map((t) => [t.id, t]));
 export const traderTag = (id: string) => TAG_BY_ID.get(id);

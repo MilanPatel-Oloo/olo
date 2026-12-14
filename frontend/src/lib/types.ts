@@ -21,6 +21,15 @@ export type FilterField = {
   unit?: string;           // number only, e.g. "km", "km/l"
   required?: boolean;      // must be filled when posting an ad
   filterable?: boolean;    // shown as a filter on search + category pages
+  // Shown (and required) only while another field has this value, e.g.
+  // Embroidery Type only when Work Type is "Embroidery Machine".
+  showIf?: { key: string; equals: string };
+  // "yearsMonths": two number boxes (Years, Months) stored as text like
+  // "2 years 6 months". Used for a karigar's experience.
+  input?: "yearsMonths";
+  // Only for ads in these subcategories (ids), e.g. a Services field that
+  // belongs to Crane only. Missing = every subcategory.
+  forSubs?: string[];
 };
 
 export type Category = {
@@ -141,6 +150,9 @@ export type Notification = {
   relatedId?: string;
   isRead: boolean;
   createdAt: string;
+  // Chat messages (grouped per chat, see supabase/chat-notification-grouping.sql):
+  messageCount?: number; // messages in this notification; body has the last 5, one per line
+  imageUrl?: string;     // the sender's profile photo
 };
 
 export type SavedListing = { userId: UUID; listingId: UUID; savedAt: string };

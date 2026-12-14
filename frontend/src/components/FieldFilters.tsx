@@ -14,8 +14,10 @@ import { colors, fonts, radius } from "@/src/theme/tokens";
 
 const ANY = "__any__";
 
-export function filterableFields(fields: FilterField[] | undefined): FilterField[] {
-  return (fields ?? []).filter((f) => f.filterable);
+// Filterable fields; a subcategory's own fields (forSubs) only while that
+// subcategory is picked.
+export function filterableFields(fields: FilterField[] | undefined, subId?: string): FilterField[] {
+  return (fields ?? []).filter((f) => f.filterable && (!f.forSubs || (!!subId && f.forSubs.includes(subId))));
 }
 
 export function FieldFilterControls({

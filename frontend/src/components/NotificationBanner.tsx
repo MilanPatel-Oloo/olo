@@ -13,6 +13,7 @@ import { notificationRoute } from "@/src/lib/navigation";
 import type { Notification } from "@/src/lib/types";
 import { colors, radius, shadow } from "@/src/theme/tokens";
 import { AppText } from "./AppText";
+import { NotificationAvatar, chatParts } from "./NotificationAvatar";
 
 const VISIBLE_MS = 5000;
 
@@ -60,14 +61,16 @@ export function NotificationBanner() {
       testID="notification-banner"
     >
       <TouchableOpacity activeOpacity={0.9} onPress={open} style={styles.card}>
-        <View style={styles.icon}>
-          <Ionicons name={current.type === "message" ? "chatbubble" : "pricetag"} size={18} color={colors.primaryDark} />
-        </View>
+        <NotificationAvatar n={current} size={40} />
         <View style={{ flex: 1 }}>
           <AppText variant="bodyMed" numberOfLines={2}>{current.title}</AppText>
-          {!!current.body && (
-            <AppText variant="caption" numberOfLines={1} style={{ marginTop: 2 }}>{current.body}</AppText>
-          )}
+          {current.type === "message"
+            ? chatParts(current).lines.slice(-3).map((l, i) => (
+              <AppText key={i} variant="caption" numberOfLines={1} style={{ marginTop: 2 }}>{l}</AppText>
+            ))
+            : !!current.body && (
+              <AppText variant="caption" numberOfLines={1} style={{ marginTop: 2 }}>{current.body}</AppText>
+            )}
         </View>
         <TouchableOpacity onPress={hide} hitSlop={10}>
           <Ionicons name="close" size={18} color={colors.muted} />
@@ -84,9 +87,5 @@ const styles = StyleSheet.create({
     padding: 12, borderRadius: radius.md,
     backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
     ...shadow.card,
-  },
-  icon: {
-    width: 36, height: 36, borderRadius: 18,
-    backgroundColor: colors.secondary, alignItems: "center", justifyContent: "center",
   },
 });

@@ -7,6 +7,7 @@ import { useRouter } from "expo-router";
 import { colors, radius, shadow, space } from "@/src/theme/tokens";
 import type { Listing } from "@/src/lib/types";
 import { useLocalize } from "@/src/lib/localize";
+import { formatExperience } from "@/src/lib/categoryFields";
 import { AppText } from "./AppText";
 import { PriceTag } from "./PriceTag";
 
@@ -31,7 +32,7 @@ export function ListingCard({ listing, variant = "grid", onPress, onToggleSave, 
         activeOpacity={0.85}
         style={styles.row}
       >
-        <ListingPhoto listing={listing} style={styles.rowImage} iconSize={28} />
+        <ListingImage listing={listing} style={styles.rowImage} iconSize={28} compact />
         <View style={styles.rowBody}>
           <AppText variant="subtitle" numberOfLines={2}>{loc.listingTitle(listing)}</AppText>
           <AppText variant="caption" style={{ marginTop: 4 }} numberOfLines={1}>
@@ -53,7 +54,7 @@ export function ListingCard({ listing, variant = "grid", onPress, onToggleSave, 
       style={styles.card}
     >
       <View style={styles.imageWrap}>
-        <ListingPhoto listing={listing} style={styles.image} iconSize={40} />
+        <ListingImage listing={listing} style={styles.image} iconSize={40} />
         {listing.isFeatured && (
           <View style={styles.featured}>
             <Ionicons name="flame" size={12} color={colors.secondary} />
@@ -88,12 +89,35 @@ export function ListingCard({ listing, variant = "grid", onPress, onToggleSave, 
   );
 }
 
-// First photo, or a placeholder icon when the listing has none or it fails to load.
-function ListingPhoto({ listing, style, iconSize }: { listing: Listing; style: any; iconSize: number }) {
+// First photo. Ads posted without photos (Operator / Labour, Services) get a
+// text panel instead: a karigar's work type and experience, or the ad title.
+// Also used by Home's Featured and Trending rows.
+export function ListingImage({ listing, style, iconSize, compact }: {
+  listing: Listing; style: any; iconSize: number; compact?: boolean;
+}) {
+  const loc = useLocalize();
   const uri = listing.photos[0];
   const [failed, setFailed] = useState(false);
-  if (!uri || failed) {
-    if (__DEV__) console.warn("[ListingCard] no usable photo", listing.id, listing.title, JSON.stringify(listing.photos).slice(0, 200));
+  if (!uri) {
+    const f = listing.customFields ?? {};
+    const work = (f.workType ?? "").trim();
+    const emb = work === "Embroidery Machine" ? (f.embroideryType ?? "").trim() : "";
+    const expKey = Object.keys(f).find((k) => /experi/i.test(k));
+    const exp = expKey ? formatExperience(f[expKey]) : "";
+    const heading = work ? [emb, work].filter(Boolean).join(" · ") : loc.listingTitle(listing);
+    return (
+      <View style={[style, styles.textPanel]}>
+        <Ionicons name={work ? "person-circle-outline" : "briefcase-outline"} size={iconSize} color={colors.primary} />
+        <AppText variant="bodyMed" color={colors.primaryDark} numberOfLines={compact ? 2 : 3} style={styles.textPanelTitle}>
+          {heading}
+        </AppText>
+        {!compact && exp ? (
+          <AppText variant="caption" color={colors.primary}>{exp} experience</AppText>
+        ) : null}
+      </View>
+    );
+  }
+  if (failed) {
     return (
       <View style={[style, styles.placeholder]}>
         <Ionicons name="image-outline" size={iconSize} color={colors.muted} />
@@ -146,6 +170,11 @@ const styles = StyleSheet.create({
     alignItems: "center", justifyContent: "center",
   },
   placeholder: { alignItems: "center", justifyContent: "center", backgroundColor: colors.primaryTint },
+  textPanel: {
+    alignItems: "center", justifyContent: "center", gap: 6, padding: 10,
+    backgroundColor: colors.primaryTint,
+  },
+  textPanelTitle: { textAlign: "center" },
   priceOnImage: { position: "absolute", bottom: 8, left: 6 },
   body: { padding: space.md },
   meta: { marginTop: 6, flexDirection: "row", alignItems: "center", gap: 4 },

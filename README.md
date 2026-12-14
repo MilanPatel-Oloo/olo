@@ -151,6 +151,7 @@ The SQL files and what each one does:
 | `translations.sql` | `name_i18n`, `title_i18n` and `listings.translations` columns for en/hi/gu |
 | `oct24-updates.sql` | hi/gu category names, `listing_views` (one view per user), new-listing notification trigger |
 | `push-notifications.sql`, `new-listing-notifications.sql`, `chat-notifications.sql` | Push tokens and notification triggers |
+| `chat-notification-grouping.sql` | One notification per chat (sender name, photo, message count, last 5 messages) |
 | `delete-account.sql` | `delete_user_data` used by the `delete-account` function |
 | `seller-phone.sql` | `get_listing_phone` RPC for the Call button |
 | `trader-reports.sql` | Trader reports table and feed view |
@@ -176,7 +177,8 @@ Not every file is confirmed to have been run on live. Check with the project own
   - Admin-entered content (categories, fields, banners) has Hindi and Gujarati that the admin types in.
   - Ad title and description are machine-translated by `translate-listing`.
   - Screens show DB text through `useLocalize()`, which falls back to the original text.
-- **Notifications:** a row in `notifications` triggers the Database Webhook, which calls `send-push`, which goes to Expo Push and then FCM/APNs. The same rows show in the in-app Notifications screen.
+- **Notifications:** a row in `notifications` triggers the Database Webhook, which calls `send-push`, which goes to Expo Push and then FCM/APNs. The same rows show in the in-app Notifications screen. Chat messages are merged into one notification per chat, and `send-push` gives them an Android `tag` so the phone replaces the earlier one.
+- **Per-category rules in code:** [`categoryFields.ts`](frontend/src/lib/categoryFields.ts) `applyCategoryRules` adjusts categories as they load (Embroidery type fields, Property cleanup, Labour fields and salary, Services subcategories, which categories have no photos or no condition). Each Services subcategory's own fields are in [`serviceFields.ts`](frontend/src/lib/serviceFields.ts). Change these files, not the database, for those categories.
 
 ---
 

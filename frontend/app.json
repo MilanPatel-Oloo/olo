@@ -12,7 +12,7 @@
       "bundleIdentifier": "com.olo.marketplace",
       "infoPlist": {
         "NSPhotoLibraryUsageDescription": "Choose photos for your listings",
-        "NSCameraUsageDescription": "Take a profile photo for your Olo account",
+        "NSCameraUsageDescription": "Take photos for your Olo profile, listings and verification",
         "NSLocationWhenInUseUsageDescription": "Find your area in Surat"
       }
     },
@@ -59,7 +59,7 @@
         "expo-image-picker",
         {
           "photosPermission": "Choose photos for your Olo listings",
-          "cameraPermission": "Take a profile photo for your Olo account",
+          "cameraPermission": "Take photos for your Olo profile, listings and verification",
           "microphonePermission": false
         }
       ],

@@ -1,7 +1,7 @@
 // Edit profile.
 
 import React, { useState } from "react";
-import { StyleSheet, TouchableOpacity, View, Image } from "react-native";
+import { Alert, StyleSheet, TouchableOpacity, View, Image } from "react-native";
 import { useRouter } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as ImagePicker from "expo-image-picker";
@@ -27,10 +27,29 @@ export default function EditProfile() {
   const [photoUrl, setPhotoUrl] = useState(user?.photoUrl);
   const [saving, setSaving] = useState(false);
 
-  const pickPhoto = async () => {
-    // No permission needed: Android's system photo picker (and the document
-    // picker on Android 10) hands over only the chosen photo.
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"] as any, quality: 1, allowsEditing: true, aspect: [1, 1] });
+  // Asks whether to take a live photo with the camera or choose one from the gallery.
+  const pickPhoto = () => {
+    Alert.alert("Profile photo", "Take a new photo or choose one from your gallery.", [
+      { text: "Take photo", onPress: () => loadPhoto("camera") },
+      { text: "Choose from gallery", onPress: () => loadPhoto("gallery") },
+      { text: "Cancel", style: "cancel" },
+    ]);
+  };
+
+  const loadPhoto = async (source: "camera" | "gallery") => {
+    const options: ImagePicker.ImagePickerOptions = {
+      mediaTypes: ["images"] as any, quality: 1, allowsEditing: true, aspect: [1, 1],
+    };
+    let res: ImagePicker.ImagePickerResult;
+    if (source === "camera") {
+      const { granted } = await ImagePicker.requestCameraPermissionsAsync();
+      if (!granted) { show("Allow camera access to take a photo", "error"); return; }
+      res = await ImagePicker.launchCameraAsync({ ...options, cameraType: ImagePicker.CameraType.front });
+    } else {
+      // No permission needed: Android's system photo picker (and the document
+      // picker on Android 10) hands over only the chosen photo.
+      res = await ImagePicker.launchImageLibraryAsync(options);
+    }
     if (res.canceled) return;
     try {
       setPhotoUrl(await compressPhoto(res.assets[0], PHOTO_PRESETS.avatar));

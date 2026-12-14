@@ -21,7 +21,7 @@ import { VerifiedStamp } from "@/src/components/VerifiedStamp";
 import { ListingCard } from "@/src/components/ListingCard";
 import { useToast } from "@/src/components/Toast";
 import { goBack } from "@/src/lib/navigation";
-import { formatFieldValue } from "@/src/lib/categoryFields";
+import { chargedPerText, formatFieldValue, hasCondition, isFieldVisible, priceKind } from "@/src/lib/categoryFields";
 import { colors, fonts, radius, shadow, space } from "@/src/theme/tokens";
 import { useLoad } from "@/src/hooks/useLoad";
 
@@ -111,7 +111,11 @@ export default function ListingDetail() {
 
   // Category fields first (admin order, labels + units), then any leftover
   // values whose field was since removed from the category.
-  const fieldDefs = category?.filterFields ?? [];
+  // Only this ad's subcategory's fields (Services subcategories each have their own).
+  const sub = category?.subcategories.find((s) => s.id === listing.subcategoryId);
+  const fieldDefs = (category?.filterFields ?? []).filter((f) => isFieldVisible(f, listing.customFields, listing.subcategoryId));
+  const kind = priceKind(category ?? undefined, sub);
+  const chargedPer = chargedPerText(category ?? undefined, listing.subcategoryId, listing.customFields);
   const specs = [
     ...fieldDefs.map((f) => ({
       key: f.key, label: loc.field(f), value: formatFieldValue(f, listing.customFields[f.key], (v) => loc.option(f, v)),
@@ -145,6 +149,11 @@ export default function ListingDetail() {
       <ScrollView contentContainerStyle={{ paddingBottom: bottomPad }}>
         {/* Photo carousel */}
         <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+          {listing.photos.length === 0 && (
+            <View style={[styles.noPhoto, { height: Math.max(160, width * 0.45) }]}>
+              <Ionicons name={(category?.icon as any) || "construct-outline"} size={48} color={colors.primary} />
+            </View>
+          )}
           <FlatList
             data={listing.photos}
             horizontal
@@ -167,6 +176,13 @@ export default function ListingDetail() {
 
         {/* Title + meta */}
         <View style={{ padding: 20 }}>
+          {kind !== "price" && (
+            <AppText variant="caption" color={colors.muted} style={{ marginTop: 4, marginBottom: 6 }}>
+              {kind === "salary"
+                ? `Expected salary per month: ₹${listing.price.toLocaleString("en-IN")}`
+                : `Charges: ₹${listing.price.toLocaleString("en-IN")}${chargedPer ? ` ${chargedPer}` : ""}`}
+            </AppText>
+          )}
           <AppText variant="displaySmall">{loc.listingTitle(listing)}</AppText>
           <View style={styles.metaRow}>
             <View style={styles.metaChip}>
@@ -187,7 +203,9 @@ export default function ListingDetail() {
             <StatCell icon="eye" value={listing.viewCount} label="views" />
             <StatCell icon="heart" value={listing.favoriteCount} label="saves" />
             <StatCell icon="chatbubble" value={listing.chatCount} label="chats" />
-            <StatCell icon="checkmark-circle" value={listing.condition.toUpperCase()} label="cond." />
+            {hasCondition(category ?? undefined, sub) && (
+              <StatCell icon="checkmark-circle" value={listing.condition.toUpperCase()} label="cond." />
+            )}
           </View>
 
           <AppText variant="title" style={{ marginTop: 24 }}>Description</AppText>
@@ -284,6 +302,7 @@ function StatCell({ icon, value, label }: { icon: keyof typeof Ionicons.glyphMap
 }
 
 const styles = StyleSheet.create({
+  noPhoto: { alignItems: "center", justifyContent: "center", backgroundColor: colors.primaryTint },
   floatTop: {
     position: "absolute", left: 12, right: 12, zIndex: 5,
     flexDirection: "row", justifyContent: "space-between",

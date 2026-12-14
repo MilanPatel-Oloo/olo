@@ -10,7 +10,7 @@ import type {
   Admin, BlockedUser, Boost, Category, Chat, Listing, Message, Notification, Profile,
   PromoBanner, Report, Review, SavedListing, TraderReport, Verification,
 } from "./types";
-import { makeSlug, matchesFieldFilters, validateCategory } from "./categoryFields";
+import { makeSlug, matchesFieldFilters, validateCategory, applyCategoryRules } from "./categoryFields";
 import {
   ALREADY_REPORTED_MESSAGE, normalizeGst, parseTraderQuery, type NewTraderReport,
 } from "./traderReports";
@@ -97,7 +97,7 @@ const toProfile = (r: any, priv?: any): Profile => ({
   isFlagged: !!r.is_flagged,
 });
 
-const toCategory = (r: any): Category => ({
+const toCategory = (r: any): Category => applyCategoryRules({
   id: r.id,
   slug: r.slug,
   name: r.name,
@@ -187,6 +187,8 @@ const toNotification = (r: any): Notification => ({
   relatedId: r.related_id ?? undefined,
   isRead: !!r.is_read,
   createdAt: r.created_at,
+  messageCount: r.message_count ?? undefined,
+  imageUrl: r.image_url ?? undefined,
 });
 
 const toReview = (r: any): Review => ({
@@ -1070,6 +1072,13 @@ export const notificationsLive = {
   async markAllRead(userId: string) {
     const { error } = await supabase.from("notifications").update({ is_read: true })
       .eq("user_id", userId).eq("is_read", false);
+    fail(error, "Could not update notifications");
+  },
+  // Opening a chat marks its message notification read, so the next message
+  // starts a fresh one instead of joining messages already seen.
+  async markChatRead(userId: string, chatId: string) {
+    const { error } = await supabase.from("notifications").update({ is_read: true })
+      .eq("user_id", userId).eq("type", "message").eq("related_id", chatId).eq("is_read", false);
     fail(error, "Could not update notifications");
   },
   // New notifications for this user as they're created (Supabase Realtime;
