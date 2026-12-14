@@ -1,9 +1,9 @@
 // Notifications screen.
 
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import { FlatList, StyleSheet, TouchableOpacity, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
-import { notificationsApi } from "@/src/lib/api";
+import { chatsApi, notificationsApi, profilesApi } from "@/src/lib/api";
 import { useAuth } from "@/src/lib/authContext";
 import type { Notification } from "@/src/lib/types";
 import { AppText } from "@/src/components/AppText";
@@ -13,16 +13,73 @@ import { NotificationAvatar, chatParts } from "@/src/components/NotificationAvat
 import { colors, fonts, radius } from "@/src/theme/tokens";
 import { useLoad } from "@/src/hooks/useLoad";
 
+type Sender = { name: string; photoUrl?: string };
+
+// WhatsApp style: all message notifications of one chat become one card (at
+// the newest one's place) with the sender's name, photo, message count and
+// last 5 messages. Done here too, not only in the database
+// (chat-notification-grouping.sql), so notifications from before that, and
+// rows without the sender's name or photo, show the same way.
+function groupChats(items: Notification[], senders: Record<string, Sender>): Notification[] {
+  const out: Notification[] = [];
+  const byChat = new Map<string, { n: Notification; lines: string[]; count: number }>();
+  for (const n of items) { // newest first
+    if (n.type !== "message" || !n.relatedId) { out.push(n); continue; }
+    const lines = n.body.split("\n").filter((l) => l.trim());
+    const count = n.messageCount ?? Math.max(1, lines.length);
+    const g = byChat.get(n.relatedId);
+    if (g) {
+      g.lines = [...lines, ...g.lines]; // older messages go above
+      g.count += count;
+      g.n = { ...g.n, isRead: g.n.isRead && n.isRead, imageUrl: g.n.imageUrl ?? n.imageUrl };
+      continue;
+    }
+    const entry = { n, lines, count };
+    byChat.set(n.relatedId, entry);
+    out.push(n);
+  }
+  return out.map((n) => {
+    const g = n.type === "message" && n.relatedId ? byChat.get(n.relatedId) : undefined;
+    if (!g) return n;
+    const sender = senders[n.relatedId!];
+    const name = sender?.name ?? chatParts(g.n).name;
+    return {
+      ...g.n,
+      title: `${name}${g.count > 1 ? ` (${g.count} messages)` : ""}`,
+      body: g.lines.slice(-5).join("\n"),
+      messageCount: g.count,
+      imageUrl: g.n.imageUrl ?? sender?.photoUrl,
+    };
+  });
+}
+
 export default function Notifications() {
   const router = useRouter();
   const { user } = useAuth();
   const [items, setItems] = useState<Notification[]>([]);
+  // Sender of each chat (by chat id), for notifications saved without one.
+  const [senders, setSenders] = useState<Record<string, Sender>>({});
 
   const load = useCallback(async () => {
     if (!user) return;
     const list = await notificationsApi.list(user.id);
     setItems(list);
+    const chatIds = [...new Set(list
+      .filter((n) => n.type === "message" && n.relatedId && (!n.imageUrl || /^new message/i.test(n.title)))
+      .map((n) => n.relatedId!))];
+    const found = await Promise.all(chatIds.map(async (chatId) => {
+      try {
+        const chat = await chatsApi.get(chatId);
+        const otherId = chat?.participants.find((p) => p !== user.id);
+        const p = otherId ? await profilesApi.get(otherId) : null;
+        return p ? [chatId, { name: p.name, photoUrl: p.photoUrl }] as const : null;
+      } catch {
+        return null; // chat deleted or blocked: the card keeps its own title
+      }
+    }));
+    setSenders(Object.fromEntries(found.filter((x): x is NonNullable<typeof x> => !!x)));
   }, [user]);
+  const rows = useMemo(() => groupChats(items, senders), [items, senders]);
   const { reload, loadError, loading } = useLoad(load);
 
   useFocusEffect(useCallback(() => {
@@ -36,11 +93,11 @@ export default function Notifications() {
       {loadError && <LoadError onRetry={reload} />}
       {loading ? (
         <Loader />
-      ) : items.length === 0 ? (
+      ) : rows.length === 0 ? (
         <EmptyState icon="notifications-outline" title="All caught up" message="You'll see messages, new listings, ad updates, and verification results here." />
       ) : (
         <FlatList
-          data={items}
+          data={rows}
           keyExtractor={(n) => n.id}
           contentContainerStyle={{ padding: 12, gap: 8 }}
           renderItem={({ item }) => (
